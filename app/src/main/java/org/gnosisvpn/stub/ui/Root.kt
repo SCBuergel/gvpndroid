@@ -49,6 +49,9 @@ class UiState(initialMode: String, private val saveMode: (String) -> Unit) {
     var snackSeq by mutableIntStateOf(0)
     /** DEBUG ONLY. REMOVE BEFORE PRODUCTION: whether the developer log relay is on (DebugLogRelay). */
     var logRelayOn by mutableStateOf(false)
+    /** Bootstrap mode (BootstrapMode): shown only when the config has bootstrap nodes. */
+    var bootstrapAvailable by mutableStateOf(false)
+    var bootstrapOn by mutableStateOf(false)
     fun changeMode(m: String) { mode = m; saveMode(m) }
     fun showSnack(msg: String) { snack = msg; snackSeq++ }
     /** Seq of the last snack handed to a snackbar host; this state outlives the activity. */

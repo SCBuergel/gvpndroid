@@ -22,13 +22,14 @@ object GnosisNative {
     /** null if the client accepts [toml], otherwise the error text. */
     @JvmStatic external fun checkConfig(toml: String): String?
 
-    /** Starts the client core in the background; null if started, otherwise the error text. */
+    /** Starts the client core in the background; null if started, otherwise the error text. [mode]: BootstrapMode.NORMAL or BOOTSTRAP. */
     @JvmStatic external fun startCore(
         dataDir: String,
         cacheDir: String,
         configToml: String,
         blokliUrl: String,
         network: String,
+        mode: String,
     ): String?
 
     /** Sends a WorkerCommand as JSON and returns the core's Response as JSON. Blocks; not on the main thread. */

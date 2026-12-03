@@ -125,9 +125,11 @@ pub extern "system" fn Java_org_gnosisvpn_stub_GnosisNative_checkConfig(
     }
 }
 
-/// `GnosisNative.startCore(dataDir, cacheDir, configToml, blokliUrl, network): String?` — starts
-/// the client core in the background (identity, Blokli, HOPR node); null if it was started,
-/// otherwise the error text. Init failures later arrive as a `core_error` event.
+/// `GnosisNative.startCore(dataDir, cacheDir, configToml, blokliUrl, network, mode): String?` —
+/// starts the client core in the background (identity, Blokli, HOPR node); null if it was started,
+/// otherwise the error text. Init failures later arrive as a `core_error` event. `mode` is
+/// "normal" or "bootstrap" (IPC `Mode`): the app keeps it and restarts the core to switch, as the
+/// desktop root restarts its worker on `SetMode`.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_org_gnosisvpn_stub_GnosisNative_startCore(
     env: *mut JNIEnv,
@@ -137,6 +139,7 @@ pub extern "system" fn Java_org_gnosisvpn_stub_GnosisNative_startCore(
     config_toml: jstring,
     blokli_url: jstring,
     network: jstring,
+    mode: jstring,
 ) -> jstring {
     let args = (
         get_string(env, data_dir),
@@ -144,11 +147,16 @@ pub extern "system" fn Java_org_gnosisvpn_stub_GnosisNative_startCore(
         get_string(env, config_toml),
         get_string(env, blokli_url),
         get_string(env, network),
+        get_string(env, mode),
     );
-    let (Some(data), Some(cache), Some(toml), Some(blokli), Some(network)) = args else {
+    let (Some(data), Some(cache), Some(toml), Some(blokli), Some(network), Some(mode)) = args else {
         return new_string(env, "startCore: a parameter is null or not UTF-8");
     };
-    match start_core(PathBuf::from(data), PathBuf::from(cache), &toml, &blokli, network) {
+    let mode = match parse_mode(&mode) {
+        Ok(mode) => mode,
+        Err(e) => return new_string(env, &e),
+    };
+    match start_core(PathBuf::from(data), PathBuf::from(cache), &toml, &blokli, network, mode) {
         Ok(()) => ptr::null_mut(),
         Err(e) => new_string(env, &e),
     }
@@ -390,14 +398,26 @@ fn handle_request(generation: u64, request: RequestToRoot) {
     }
 }
 
-fn start_core(data: PathBuf, cache: PathBuf, toml: &str, blokli: &str, network: String) -> Result<(), String> {
+/// The app's mode setting ("normal", "bootstrap") as the IPC `Mode`.
+fn parse_mode(mode: &str) -> Result<gnosis_vpn_ipc::Mode, String> {
+    serde_json::from_value(json!({ "type": mode })).map_err(|_| format!("startCore: unknown mode {mode:?}"))
+}
+
+fn start_core(
+    data: PathBuf,
+    cache: PathBuf,
+    toml: &str,
+    blokli: &str,
+    network: String,
+    mode: gnosis_vpn_ipc::Mode,
+) -> Result<(), String> {
     logcat::init();
     if STARTED.swap(true, Ordering::SeqCst) {
         return Err("core already running".into());
     }
     STOP_REQUESTED.store(false, Ordering::SeqCst);
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
-    let result = prepare_and_spawn(data, cache, toml, blokli, network, generation);
+    let result = prepare_and_spawn(data, cache, toml, blokli, network, mode, generation);
     if result.is_err() {
         STARTED.store(false, Ordering::SeqCst);
     }
@@ -425,11 +445,18 @@ fn prepare_and_spawn(
     toml: &str,
     blokli: &str,
     network: String,
+    mode: gnosis_vpn_ipc::Mode,
     generation: u64,
 ) -> Result<(), String> {
     // Android's default temp dir (/data/local/tmp) is not writable by apps.
     set_env_before_runtime("TMPDIR", cache.as_os_str())?;
     let config = gnosis_vpn_lib::config::parse(toml).map_err(|e| format!("config: {e}"))?;
+    // Bootstrap mode swaps in the config's bootstrap exits and relays; without a [bootstrap]
+    // section it changes nothing, and the status then reports normal mode.
+    if mode == gnosis_vpn_ipc::Mode::Bootstrap && config.bootstrap.is_none() {
+        tracing::warn!("bootstrap mode asked for, but the config has no [bootstrap] section; running in normal mode");
+    }
+    let config = config.in_mode(mode);
     // The PIX prover (curvy-witnesscalc) finds its proving files only through this variable; on
     // desktop root sets it when spawning the worker. Without it PIX payments fail and the exit
     // stalls inbound traffic until it is paid.
@@ -648,9 +675,17 @@ fn get_string(env: *mut JNIEnv, s: jstring) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use gnosis_vpn_ipc::Response;
+    use gnosis_vpn_ipc::{Mode, Response};
     use gnosis_vpn_lib::command::WorkerCommand;
     use serde_json::Value;
+
+    /// The app's mode strings (GnosisTunnel, gnosis.properties `mode`) are the IPC mode names.
+    #[test]
+    fn mode_names_are_the_ipc_ones() {
+        assert_eq!(super::parse_mode("normal"), Ok(Mode::Normal));
+        assert_eq!(super::parse_mode("bootstrap"), Ok(Mode::Bootstrap));
+        assert!(super::parse_mode("Bootstrap").is_err());
+    }
 
     /// Tests that set the process-wide TO_CORE run one at a time.
     static TO_CORE_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());

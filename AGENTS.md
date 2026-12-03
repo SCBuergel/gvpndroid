@@ -227,10 +227,20 @@ adb logcat -s GnosisUi    # "screen F2 Auto: Current Best Location", "notify u4 
   3. Update `tests/protocol.json` and the Kotlin parsers together.
   4. Run `run.sh`.
 - **Device settings, outside the repo:**
-  - `gnosis.properties`: `blokli_url`, `network`, and `destination` (an exit address or id).
+  - `gnosis.properties`: `blokli_url`, `network`, `destination` (an exit address or id) and
+    `mode` (`normal` or `bootstrap`, with `destination_normal` / `destination_bootstrap` keeping
+    each mode's exit while the other one is used).
   - `gnosis.toml`: the packaged v7 config plus `geoip_db` and `curvy_zk_dir`. Both point at
     `no_backup/gnosis-share/`, whose files come from the official gnosisvpn package via
     `scripts/gnosis-assets.sh UNPACKED_DEB_ROOT`.
+  - **After an app update** the first core start copies the new APK's config and data files
+    again (`GnosisSetup.refreshIfUpdated`, keyed by `gnosis-share/app-version`, the versionCode
+    `enable` last ran under). gnosis.properties and the identity stay.
+- **Bootstrap mode (`BootstrapMode.kt`):** the client's `Mode::Bootstrap` uses only the config's
+  `[bootstrap]` exits and keeps channels only to its bootstrap relays. On the desktop, root
+  restarts the worker on `SetMode`; in the app, Settings → "Bootstrap mode" (shown when the config
+  has a `[bootstrap]` section, switchable only while disconnected) saves `mode` and restarts the
+  core, and `startCore` takes the mode and applies `Config::in_mode` before `Core::init`.
 - **Identity:** the node identity lives in `no_backup/gnosis/`. A new node shows its address as
   a QR code while it waits for funds.
 

@@ -284,6 +284,14 @@ private fun SettingsGeneral(eng: Engine, act: Act, debug: Boolean, extra: Settin
     }
     ListGroup {
         Li("Preferred exit", if (eng.mode == "auto") "Auto · best" else eng.ex(eng.loc).city, "location_on", { act.go("pick") }) { Ms("chevron_right", tint = p.onV) }
+        if (ui.bootstrapAvailable) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val flip = {
+                val err = (ctx.applicationContext as org.gnosisvpn.stub.App).setBootstrapMode(!ui.bootstrapOn)
+                ui.showSnack(err ?: if (ui.bootstrapOn) "Bootstrap mode on. Restarting…" else "Bootstrap mode off. Restarting…")
+            }
+            Li("Bootstrap mode", "Only the built-in exits and relays. For when the usual exits can’t be reached. Switch while disconnected.", "hub", flip, divider = true) { Sw(ui.bootstrapOn, flip) }
+        }
         Li("Detailed metrics", "Ping, the route, open spots and the full exit list on the main screen.", "monitoring", { act.go("view") }, divider = true) { Sw(!eng.simple, { act.go("view") }) }
         Li("Exit icons", icon = "smart_toy", divider = true, below = {
             Spacer(Modifier.height(8.dp))

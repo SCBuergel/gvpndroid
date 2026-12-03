@@ -28,6 +28,31 @@ object GnosisSetup {
         val config = LabExits.apply(assembleConfig(template, File(share, "geoip.mmdb").path, zk.path), LabExits.isOn(nb))
         GnosisNative.checkConfig(config)?.let { error("bundled config rejected: $it") }
         install(nb, config) { context.assets.open("$ASSETS/gnosis.properties") }
+        File(share, STAMP).writeText(appVersion(context).toString())
+    }
+
+    /**
+     * After an app update (or on a setup older than this stamp): copies the new APK's config and
+     * data files, as [enable] does, keeping gnosis.properties (exit, network, mode) and the node
+     * identity. Only while no core runs: the caller starts the core afterwards. Slow: not on the
+     * main thread. A failure keeps the old files and is logged. True if the files were refreshed.
+     */
+    fun refreshIfUpdated(context: Context): Boolean {
+        val stamp = File(context.noBackupFilesDir, "gnosis-share/$STAMP")
+        val now = appVersion(context).toString()
+        if (runCatching { stamp.readText() }.getOrNull() == now) return false
+        LogBuffer.log("gnosis: app updated; refreshing the config and data files")
+        return runCatching { enable(context) }
+            .onFailure { LogBuffer.log("gnosis: refresh failed, keeping the old files: ${it.javaClass.simpleName}: ${it.message}") }
+            .isSuccess
+    }
+
+    private const val STAMP = "app-version"
+
+    @Suppress("DEPRECATION")
+    private fun appVersion(context: Context): Long {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        return if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
     }
 
     /** Writes gnosis.toml and, if there is none, gnosis.properties from [defaultProps]; clears a WireGuard choice. */

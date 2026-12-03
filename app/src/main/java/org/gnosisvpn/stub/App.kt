@@ -74,7 +74,32 @@ class App : Application() {
         org.gnosisvpn.stub.ui.UiState(prefs.getString("mode", "system") ?: "system") { prefs.edit().putString("mode", it).apply() }.also {
             // DEBUG ONLY. REMOVE BEFORE PRODUCTION (developer log relay).
             it.logRelayOn = DebugLogRelay.available && DebugLogRelay.isOn(this)
-        }
+        }.also { readBootstrapMode(it) }
+    }
+
+    /** Re-reads bootstrap mode's availability and state (after the config was refreshed); any thread. */
+    fun refreshBootstrapState() { android.os.Handler(mainLooper).post { readBootstrapMode(ui) } }
+
+    private fun readBootstrapMode(ui: org.gnosisvpn.stub.ui.UiState) {
+        val nb = noBackupFilesDir
+        val props = java.io.File(nb, "gnosis.properties")
+        val toml = java.io.File(nb, "gnosis.toml")
+        ui.bootstrapAvailable = usesGnosis && runCatching { BootstrapMode.available(toml.readText()) }.getOrDefault(false)
+        ui.bootstrapOn = runCatching { BootstrapMode.of(java.util.Properties().apply { props.inputStream().use { s -> load(s) } }) == BootstrapMode.BOOTSTRAP }.getOrDefault(false)
+    }
+
+    /**
+     * Switches bootstrap mode (BootstrapMode) and restarts the core with it; only while
+     * disconnected, so no traffic is cut. Null if switched, otherwise why not, for people.
+     */
+    fun setBootstrapMode(on: Boolean): String? {
+        if (!usesGnosis) return "Bootstrap mode needs the Gnosis backend."
+        if (tunnel.state != Tunnel.State.DISCONNECTED && tunnel.state != Tunnel.State.ERROR) return "Disconnect first, then switch."
+        gnosisTunnel.setBootstrapMode(on)?.let { return it }
+        ui.bootstrapOn = on
+        LogBuffer.log("bootstrap mode ${if (on) "on" else "off"}; restarting the core")
+        restartGnosis()
+        return null
     }
     /** The visible UI activity, for hooks that need one (file picker, share sheet). */
     var activity: org.gnosisvpn.stub.ui.UiActivity? = null

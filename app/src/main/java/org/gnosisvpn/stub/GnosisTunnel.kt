@@ -141,6 +141,22 @@ class GnosisTunnel(private val context: Context) : Tunnel {
         }
     }
 
+    /**
+     * Saves the bootstrap-mode choice (BootstrapMode.switch) for the next core start; the caller
+     * restarts the core. Null if saved, otherwise why not.
+     */
+    fun setBootstrapMode(on: Boolean): String? {
+        val toml = File(dir, "gnosis.toml").readText()
+        if (on && !BootstrapMode.available(toml)) return "This configuration has no bootstrap nodes."
+        val default = runCatching {
+            context.assets.open("gnosis/gnosis.properties").use { Properties().apply { load(it) } }.getProperty("destination")
+        }.getOrNull()
+        val props = BootstrapMode.switch(loadProps(), toml, on, default) ?: return "This configuration has no bootstrap exits."
+        propsFile().outputStream().use { props.store(it, "Gnosis VPN device settings") }
+        props.getProperty("destination")?.let { target = it }
+        return null
+    }
+
     override fun selectLocation(location: Tunnel.Location) {
         saveProp("destination", location.id)
         target = location.id
@@ -215,6 +231,8 @@ class GnosisTunnel(private val context: Context) : Tunnel {
     private fun startCoreOnce(props: Properties) {
         if (coreRunning) return
         GnosisNative.loadError?.let { error("native core not available: $it") }
+        // After an app update: the new APK's config and data files, before the core reads them.
+        if (GnosisSetup.refreshIfUpdated(context)) (context.applicationContext as? App)?.refreshBootstrapState()
         // The lab block as the toggle wants it (LabExits.apply is idempotent): brought up to date when on,
         // and dropped when off or when no lab exits exist any more (LabExits.EXITS), also in a config
         // an older version wrote. Written back, so the developer screen's config matches the core's.
@@ -228,6 +246,9 @@ class GnosisTunnel(private val context: Context) : Tunnel {
         GnosisNative.setLogFilter(level.coreFilter)
         val blokli = props.getProperty("blokli_url") ?: error("gnosis.properties has no blokli_url")
         val network = props.getProperty("network") ?: error("gnosis.properties has no network")
+        // Read now, not from [props]: a mode switch saved the file after the caller loaded it.
+        val mode = BootstrapMode.of(loadProps())
+        if (mode != BootstrapMode.NORMAL) LogBuffer.log("gnosis: $mode mode")
         // A core stopped moments ago may still be shutting down: retry for a while.
         // The last status is the stopped core's: forget it, so Connect waits for the new
         // core's own "running".
@@ -237,7 +258,7 @@ class GnosisTunnel(private val context: Context) : Tunnel {
             // Set before starting, so even an immediate core_error of the new core is matched.
             // Only this (synchronized) method starts cores, and a refused start uses no number.
             coreGeneration = GnosisNative.coreGeneration() + 1
-            val err = GnosisNative.startCore(data.path, cache.path, config, blokli, network) ?: break
+            val err = GnosisNative.startCore(data.path, cache.path, config, blokli, network, mode) ?: break
             if (err != "core already running" || waited >= 20_000) throw startCoreError(err)
             Thread.sleep(1_000)
             waited += 1_000
