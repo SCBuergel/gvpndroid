@@ -172,15 +172,24 @@ object GnosisProtocol {
     private val CARRYING = setOf("adjust_to_main", "connection_established")
 
     /**
-     * What holds a connect up (IPC v6 ConnectIssue: kind and attempts in a row), said for people;
-     * null while it progresses. The core keeps retrying by itself.
+     * What holds a connect up (IPC v7 ConnectIssue: kind with its reason, and attempts in a row),
+     * said for people; null while it progresses. The core keeps retrying by itself. The issue's
+     * `message` is the raw error, which the core already writes to its log, so it is not shown here.
      */
     fun connectIssue(o: JSONObject?): String? {
         o ?: return null
-        val text = when (o.optJSONObject("kind")?.optString("type")) {
+        val kind = o.optJSONObject("kind")
+        val reason = kind?.optJSONObject("reason")?.optString("type")
+        val text = when (kind?.optString("type")) {
             "exit_unreachable" -> "Can’t reach the exit right now."
             "payment_route_unavailable" -> "The exit doesn’t open the route to the payment service."
-            "registration_failed" -> "The exit didn’t accept the registration."
+            "registration_failed" -> when (reason) {
+                "timeout", "connection_reset" -> "The exit didn’t answer the registration."
+                "not_found" -> "The exit doesn’t know this connection."
+                "local_listener_unreachable" -> "The registration couldn’t leave this phone."
+                else -> "The exit didn’t accept the registration."
+            }
+            "internal" -> "Something on this phone went wrong setting up the tunnel."
             "payment_failed" -> "The payment didn’t go through."
             "insufficient_funds" -> return "Not enough funds to pay this exit. Top up your wallet, or pick another exit."
             "tunnel_unverified" -> "The tunnel doesn’t answer yet."

@@ -12,7 +12,7 @@ import java.math.BigDecimal
 
 /**
  * What the UI shows comes from these parsers: exit health, the session with its data chunks, the
- * wallet and start-up steps. Samples follow client e816fe16's IPC v6 types
+ * wallet and start-up steps. Samples follow client 1eb6e6ec's IPC v7 types
  * (gnosis_vpn-ipc protocol.rs); the running status is a real reply from tests/protocol.json.
  */
 class GnosisLiveDataTest {
@@ -164,13 +164,19 @@ class GnosisLiveDataTest {
         val s = GnosisProtocol.session(fixture.getJSONObject("status_connecting_paying").getJSONObject("data"))!!
         assertEquals(GnosisProtocol.CONNECT_STEPS.indexOfFirst { it.first == "paying" }, s.step)
         assertEquals("Payment sent, waiting for the exit to see it", s.stepName)
-        assertEquals("The exit doesn’t open the route to the payment service. Retrying (attempt 2).", s.issue)
+        assertEquals("The exit didn’t answer the registration. Retrying (attempt 2).", s.issue)
         assertEquals(Tunnel.Payment.FUNDED, s.payment)
         val requested = GnosisProtocol.session(status("""{"type":"connecting","destination":"x","since":1,"phase":{"type":"awaiting_payment"},"step":{"type":"paying","payment":{"type":"requested"}},"issue":null,"pix":null}"""))!!
         assertEquals("Paying the exit", requested.stepName)
         val broke = GnosisProtocol.connectIssue(JSONObject("""{"kind":{"type":"insufficient_funds"},"attempts":3}"""))
         assertEquals("Not enough funds to pay this exit. Top up your wallet, or pick another exit.", broke)
         assertNull(GnosisProtocol.connectIssue(null))
+        val route = GnosisProtocol.connectIssue(JSONObject("""{"kind":{"type":"payment_route_unavailable"},"attempts":1,"message":"x"}"""))
+        assertEquals("The exit doesn’t open the route to the payment service. Retrying.", route)
+        val gone = GnosisProtocol.connectIssue(JSONObject("""{"kind":{"type":"registration_failed","reason":{"type":"not_found"}},"attempts":2,"message":"404"}"""))
+        assertEquals("The exit doesn’t know this connection. Retrying (attempt 2).", gone)
+        val host = GnosisProtocol.connectIssue(JSONObject("""{"kind":{"type":"internal","reason":{"type":"wire_guard"}},"attempts":1,"message":"x"}"""))
+        assertEquals("Something on this phone went wrong setting up the tunnel. Retrying.", host)
     }
 
     @Test fun theCoreGaveUpOnlyWithoutATarget() {

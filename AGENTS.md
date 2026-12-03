@@ -54,7 +54,7 @@ sync when behaviour it describes changes, but put implementation detail here.
 - **Test naming:** regression tests are named after their finding, for example
   `R2_4StartRetryTest.kt`, one file per finding.
 - **Contract tests:**
-  - `GnosisLiveDataTest` checks the parsers against client e816fe16's IPC v6 types;
+  - `GnosisLiveDataTest` checks the parsers against client 1eb6e6ec's IPC v7 types;
   - `GnosisEngineTest` drives the engine over a fake tunnel;
   - `EngineTest` keeps the shared state machine on the UI prototype's rules.
 
@@ -200,8 +200,8 @@ adb logcat -s GnosisUi    # "screen F2 Auto: Current Best Location", "notify u4 
   - It makes `Core::start` shut the node down on every return, because in the app no process
     exit does that.
   - Its `Cargo.lock` adds the bridge crate's entry, and nothing else (`build-remote.sh` builds `--locked`).
-- **The client commit (since 0.0.6):** upstream gnosis/gnosis_vpn-client main `e816fe16` (v1.2.1,
-  IPC v6), with no fork commits. It contains the fixes we drafted for payment stalls in their
+- **The client commit (since 0.0.7):** upstream gnosis/gnosis_vpn-client main `1eb6e6ec` (v1.3.2,
+  IPC v7), with no fork commits. It contains the fixes we drafted for payment stalls in their
   merged form:
   - **The relayer side-car (#1089):** each connect first opens a free session to the Curvy
     relayer through the same exit, and the PIX pool sends its relayer calls there (edgli
@@ -213,12 +213,14 @@ adb logcat -s GnosisUi    # "screen F2 Auto: Current Best Location", "notify u4 
     without strict prepay answers at once on its free allowance and asks for the payment a few
     seconds later. On Android the ping and the gateway-only stage run through the tap above, so
     the app shows the core's `step` and `issue` and counts the session as connected only from
-    `adjust_to_main` on.
+    `adjust_to_main` on. Since IPC v7 an issue carries a typed reason (`registration_failed`,
+    `internal`) and the raw error as `message`; the app words the kind and reason and leaves the
+    message to the core's log.
   - **The probe session's SURB balancing and ACK retransmission (#1085).** Don't add
     retransmission to `[connection.bridge] capabilities` in the config: in the lab it starved the
     exit's probe sessions of SURBs and stalled all of the exit's egress for 1 s at a time.
 
-  hopr-strategy 10.0.0 already has our note-lookup retry (hoprnet/hopr-strategy#170).
+  hopr-strategy has our note-lookup retry since 10.0.0 (hoprnet/hopr-strategy#170); the client is on 11.0.0.
 - **Bumping the client:**
   1. Regenerate the patch against the new commit.
   2. Update `CLIENT_REV`, and `CLIENT_REPO` if the commit is not on gnosis/gnosis_vpn-client.

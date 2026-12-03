@@ -33,7 +33,7 @@ use gnosis_vpn_lib::core::Core;
 use gnosis_vpn_lib::event::{CoreToWorker, RequestToRoot, ResponseFromRoot, WorkerToCore};
 use gnosis_vpn_lib::socket;
 use gnosis_vpn_lib::wg_tunnel::tap;
-use gnosis_vpn_lib::worker_params::{AllowFlags, ConfigFileMode, SpawnParams, WorkerParams};
+use gnosis_vpn_lib::worker_params::{AllowFlags, SpawnParams, WorkerParams};
 use jni_sys::{jclass, jint, jlong, jstring, JNIEnv};
 use serde_json::json;
 use tokio::runtime::Runtime;
@@ -449,7 +449,7 @@ fn prepare_and_spawn(
     // The app passes the network name (it keys the identity, Safe cache and PIX state
     // directories), so the node identity never moves. The desktop worker asks Blokli for it
     // instead (SpawnParams::query_network); the app's name is the one the identity was made under.
-    let spawn = SpawnParams::new(ConfigFileMode::Generated, AllowFlags::default(), blokli_url, Some(blokli_ip), dirs);
+    let spawn = SpawnParams::new(AllowFlags::default(), blokli_url, Some(blokli_ip), dirs);
     let params = WorkerParams::new(spawn, blokli_ip, network).map_err(|e| format!("network: {e}"))?;
     params.ensure_dirs().map_err(|e| format!("state dirs: {e}"))?;
 
@@ -725,13 +725,21 @@ mod tests {
         let w = serde_json::to_value(serde_json::from_value::<Response>(f["status_warmup_issue"].clone()).unwrap()).unwrap();
         assert_eq!(w["data"]["run_mode"]["issue"]["kind"]["type"], "unreachable");
         assert!(w["data"]["run_mode"]["issue"]["message"].is_string());
-        // GnosisProtocol.session reads connection.step.type, step.payment.type and issue.kind.type (IPC v6).
+        // GnosisProtocol.session reads connection.step.type, step.payment.type, issue.kind.type and
+        // issue.kind.reason.type (IPC v7).
         let p = serde_json::to_value(serde_json::from_value::<Response>(f["status_connecting_paying"].clone()).unwrap()).unwrap();
         let c = &p["data"]["connection"];
         assert_eq!(c["step"]["type"], "paying");
         assert_eq!(c["step"]["payment"]["type"], "sent");
-        assert_eq!(c["issue"]["kind"]["type"], "payment_route_unavailable");
+        assert_eq!(c["issue"]["kind"]["type"], "registration_failed");
+        assert_eq!(c["issue"]["kind"]["reason"]["type"], "timeout");
         assert_eq!(c["issue"]["attempts"], 2);
+        assert!(c["issue"]["message"].is_string());
+        // The other typed reason, and its wire name, as GnosisProtocol.connectIssue expects it.
+        let internal = gnosis_vpn_ipc::ConnectIssueKind::Internal {
+            reason: gnosis_vpn_ipc::InternalFailure::WireGuard,
+        };
+        assert_eq!(serde_json::to_value(internal).unwrap(), serde_json::json!({"type": "internal", "reason": {"type": "wire_guard"}}));
     }
 
     /// A request of an earlier core is never answered into a later one (request ids restart).

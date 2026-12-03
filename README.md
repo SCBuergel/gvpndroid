@@ -24,7 +24,7 @@ Android only lets an app route traffic through a VPN by giving it a tun interfac
 for the core. On Android, the app takes that job:
 
 1. **The app starts the core in its own process.** The core is gnosis_vpn-client (a pinned
-   upstream commit, IPC v6, see `AGENTS.md`) with a small Android patch, compiled to
+   upstream commit, IPC v7, see `AGENTS.md`) with a small Android patch, compiled to
    `libgnosisvpn.so`. A Rust
    bridge crate exposes it to Kotlin over JNI. The app talks to the core with the same JSON
    commands and status messages the desktop CLI uses.

@@ -1,5 +1,5 @@
 {
- "_comment": "Contract between the Kotlin app (GnosisProtocol) and the Rust core (WorkerCommand / Response). Checked by app unit tests and by the crate's tests against the real client types. Status samples are real replies from client v1.0.0, updated for v1.1.1 (pix_pool, pix_price_per_byte) and for IPC v5 at c768ccf1 (route_health walked_at and percent_of_best instead of walk; no funding_tool) (exit addresses are public). Updated for IPC v6 at gnosis_vpn-client e816fe16 (status mode and bootstrap_available; connecting step and issue).",
+ "_comment": "Contract between the Kotlin app (GnosisProtocol) and the Rust core (WorkerCommand / Response). Checked by app unit tests and by the crate's tests against the real client types. Status samples are real replies from client v1.0.0, updated for v1.1.1 (pix_pool, pix_price_per_byte) and for IPC v5 at c768ccf1 (route_health walked_at and percent_of_best instead of walk; no funding_tool) (exit addresses are public). Updated for IPC v6 at gnosis_vpn-client e816fe16 (status mode and bootstrap_available; connecting step and issue). Updated for IPC v7 at gnosis_vpn-client 1eb6e6ec (connect issue message and typed reasons; Other is now internal).",
  "commands": {
   "status": "{\"type\":\"status\"}",
   "disconnect": "{\"type\":\"disconnect\"}",
@@ -394,9 +394,13 @@
     },
     "issue": {
      "kind": {
-      "type": "payment_route_unavailable"
+      "type": "registration_failed",
+      "reason": {
+       "type": "timeout"
+      }
      },
-     "attempts": 2
+     "attempts": 2,
+     "message": "operation timed out"
     },
     "pix": {
      "phase": {
