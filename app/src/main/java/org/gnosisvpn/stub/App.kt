@@ -128,6 +128,16 @@ class App : Application() {
                 (java.io.File(noBackupFilesDir, "gnosis.toml").takeIf { it.isFile }?.let { GnosisNative.checkConfig(it.readText()) ?: "ok" } ?: "no config yet"))
         reportPreviousCrash()
         runCatching { reportExitReasons() }.onFailure { LogBuffer.log("exit reasons unavailable: ${it.javaClass.simpleName}: ${it.message}") }
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(a: android.app.Activity) = idleCore.activityStarted()
+            override fun onActivityStopped(a: android.app.Activity) = idleCore.activityStopped()
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+            override fun onActivityResumed(a: android.app.Activity) {}
+            override fun onActivityPaused(a: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: android.app.Activity) {}
+        })
+        idleCore.check()   // a process started in the background (tile, notification, restart)
         try {
             watchNetwork()
         } catch (e: Exception) {
@@ -208,6 +218,21 @@ class App : Application() {
         LogBuffer.log("state -> $s" + (detail?.let { " ($it)" } ?: ""))
         // tunnel.state, not s: the event is posted and the tunnel may have moved on.
         if (backendSwap.onState(tunnel.state)) LogBuffer.log("backend: ${if (usesGnosis) "gnosis" else "wireguard"} (switched once the tunnel was down)")
+        idleCore.check()
+    }
+
+    /** Stops the Gnosis core while the app is in the background without a VPN (IdleCore, R10-1). */
+    private val idleCore by lazy {
+        val handler = android.os.Handler(mainLooper)
+        val token = Any()
+        IdleCore(
+            IdleCore.GRACE_MS,
+            schedule = { ms, block -> handler.postAtTime(block, token, android.os.SystemClock.uptimeMillis() + ms) },
+            cancel = { handler.removeCallbacksAndMessages(token) },
+            idle = { usesGnosis && canSwapBackend(tunnel.state) },
+            stop = { if (usesGnosis) gnosisTunnel.stopIdle() },
+            start = { if (usesGnosis) gnosisTunnel.prestart() },
+        )
     }
 
     private val backendSwap = DeferredSwap { selectBackend() }

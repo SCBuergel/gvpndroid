@@ -20,7 +20,8 @@ import java.util.concurrent.Executors
  * The node identity and its state are kept in noBackupFilesDir/gnosis.
  *
  * Lifecycle: [prestart] starts the core at app start (syncing, peering and route probing take a
- * while); [connect]/[disconnect] open and close the tunnel; [shutdown] stops the core when the app
+ * while); [connect]/[disconnect] open and close the tunnel; [stopIdle] stops the core while the app
+ * is in the background without a VPN (IdleCore); [shutdown] stops the core when the app
  * switches to another backend. Once a tun exists it is kept until the user disconnects: the
  * core's reconnects and location switches reuse or replace it, so traffic never leaves outside
  * the VPN in between (it is dropped instead).
@@ -183,6 +184,27 @@ class GnosisTunnel(private val context: Context) : Tunnel {
     override fun setLogLevel(level: LogLevel) {
         if (coreRunning) GnosisNative.setLogFilter(level.coreFilter)?.let { LogBuffer.log("log filter rejected: $it") }
     }
+
+    /**
+     * Stops the core while no VPN is wanted (IdleCore: the app is in the background, where Android
+     * blocks its network). Unlike [shutdown] it keeps the tunnel's state and what the UI shows; the
+     * next [prestart] or [connect] starts a new core. A connect since the caller's check waits
+     * behind this on the worker and starts the core again.
+     */
+    fun stopIdle() {
+        worker.execute {
+            synchronized(intent) { if (wantConnected || !App.canSwapBackend(state)) return@execute }
+            if (!coreRunning) return@execute
+            stoppedGeneration = coreGeneration   // its core_stopped is ours, not the core quitting
+            GnosisNative.stopCore()
+            coreRunning = false
+            status = null; session = null; counters = null
+            LogBuffer.log("gnosis: core stopped: the app is in the background without a VPN")
+        }
+    }
+
+    /** The generation [stopIdle] stopped, whose exit event onCoreExit must not handle. */
+    @Volatile private var stoppedGeneration = -1L
 
     override fun shutdown() {
         wantConnected = false
@@ -403,7 +425,7 @@ class GnosisTunnel(private val context: Context) : Tunnel {
                 }
                 // A late event of an earlier core (after a quick stop and restart) must not
                 // mark the current one as stopped.
-                "core_error", "core_stopped" -> if (GnosisProtocol.ofCore(event, coreGeneration)) {
+                "core_error", "core_stopped" -> if (GnosisProtocol.ofCore(event, coreGeneration) && event.optLong("generation") != stoppedGeneration) {
                     onCoreExit(event.optLong("generation"), event.optString("error").takeIf { event.optString("type") == "core_error" })
                 }
             }

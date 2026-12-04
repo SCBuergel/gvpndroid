@@ -106,6 +106,13 @@ The UI never needs to know which backend it talks to.
   It decides whether to stop from the tunnel's current state, not from a posted event.
 - **`App.kt`:** picks the backend and enables exactly one of the two VpnServices, so Always-on
   VPN starts the backend in use.
+- **`IdleCore.kt`:** stops the Gnosis core (`GnosisTunnel.stopIdle`) 30 s after the app left the
+  screen with no VPN wanted, and starts it again (`prestart`) when an activity starts (R10-1).
+  Android 15+ blocks the network of a background app that has no foreground service
+  (netpolicy `APP_BACKGROUND`, sends fail with EPERM); a core left running then saw every peer
+  go silent and tried to close channels after 3 strategy ticks (Android 17 emulator,
+  2026-12-04). While connected, `TunnelService` is a foreground service and the block does not
+  apply. `stopIdle` keeps the tunnel's state, and the event loop ignores the stopped core's exit.
 - **`ExitReasons.kt`:** on start, `App` logs how earlier processes ended (Android's
   ApplicationExitInfo: low memory, swiped away, native crash with its abort message), each once.
   A killed process leaves no crash file.

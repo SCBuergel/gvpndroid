@@ -40,6 +40,11 @@ for the core. On Android, the app takes that job:
    Android's Always-on VPN with "Block connections without VPN" ("Lockdown" in the app). An
    app can't turn that on by itself, so the app links to the system setting and shows whether
    it is on.
+5. **The core runs only while it can reach the network.** While connected, the app is a
+   foreground service (the VPN notification), which Android lets use the network in the
+   background. Without a VPN, Android blocks a background app's network, so the app stops the
+   core 30 s after it leaves the screen and starts it again when it is opened, or when a
+   connect comes from the Quick Settings tile or Always-on VPN.
 
 The app itself is excluded from its own VPN, so the core's HOPR traffic goes out directly.
 A ping from the app would therefore bypass the tunnel, so the core pings the exit's gateway from
