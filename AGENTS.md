@@ -142,7 +142,10 @@ top of the real core.
     exit's), graded into bars as gnosis_vpn-app's `routeGrade()` does: 90, 60 and 25 percent.
   - **The session:** connect phases, connected, reconnecting and stalls. A core `stall` is a
     suspicion it probes with pings, so it stays Connected; only the core's `reconnecting` is shown
-    as Reconnecting, and the session's time runs on through it (R8-2). It also tracks the
+    as Reconnecting, and the session's time runs on through it (R8-2). An unanswered gateway ping
+    (`tunnel_unverified`) is not shown while paying (the exit answers only after it sees the deposit),
+    and a wait for the exit to see a sent payment gets its own hint after 90 s, since the core
+    reports no issue then (R9-1, R9-2). It also tracks the
     data bought for the session (PIX chunks of 660 MB): data left, renewals, pending or failed
     payments, and an exit that went away. The core renews by itself, so there is no Auto-renew
     switch.

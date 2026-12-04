@@ -175,10 +175,16 @@ object GnosisProtocol {
      * What holds a connect up (IPC v7 ConnectIssue: kind with its reason, and attempts in a row),
      * said for people; null while it progresses. The core keeps retrying by itself. The issue's
      * `message` is the raw error, which the core already writes to its log, so it is not shown here.
+     *
+     * A gateway ping without a reply (`tunnel_unverified`) is expected while paying: under strict
+     * prepay the exit answers only once it has seen the deposit, which took up to a minute on the
+     * phone (2026-12-04, "The tunnel doesn't answer yet" 17 s into a connect). It is not shown in
+     * the paying step, and in the checking step only after [UNVERIFIED_SHOWN_AT] pings in a row.
      */
-    fun connectIssue(o: JSONObject?): String? {
+    fun connectIssue(o: JSONObject?, step: String? = null): String? {
         o ?: return null
         val kind = o.optJSONObject("kind")
+        if (kind?.optString("type") == "tunnel_unverified" && (step == "paying" || o.optInt("attempts", 0) < UNVERIFIED_SHOWN_AT)) return null
         val reason = kind?.optJSONObject("reason")?.optString("type")
         val text = when (kind?.optString("type")) {
             "exit_unreachable" -> "Can’t reach the exit right now."
@@ -199,6 +205,9 @@ object GnosisProtocol {
         return if (attempts > 1) "$text Retrying (attempt $attempts)." else "$text Retrying."
     }
 
+    const val UNVERIFIED_SHOWN_AT = 3
+    const val PAYMENT_SENT = "Payment sent, waiting for the exit to see it"
+
     /** The session from a status `data` object (connection), or null while disconnected. */
     fun session(data: JSONObject): Tunnel.Session? {
         val c = data.optJSONObject("connection") ?: return null
@@ -210,7 +219,7 @@ object GnosisProtocol {
         val stepType = if (carrying) "connected" else stepObj?.optString("type") ?: PHASE_STEP[phase]
         val idx = CONNECT_STEPS.indexOfFirst { it.first == stepType }.takeIf { it >= 0 }
         val name = when {
-            stepType == "paying" && stepObj?.optJSONObject("payment")?.optString("type") == "sent" -> "Payment sent, waiting for the exit to see it"
+            stepType == "paying" && stepObj?.optJSONObject("payment")?.optString("type") == "sent" -> PAYMENT_SENT
             else -> idx?.let { CONNECT_STEPS[it].second }
         }
         val pix = c.optJSONObject("pix")
@@ -219,7 +228,7 @@ object GnosisProtocol {
         return Tunnel.Session(
             exitId = c.optString("destination"), sinceMs = c.optLong("since"),
             step = idx, steps = CONNECT_STEPS.size, stepName = name,
-            issue = if (carrying) null else connectIssue(c.optJSONObject("issue")),
+            issue = if (carrying) null else connectIssue(c.optJSONObject("issue"), stepType),
             pingMs = long(c, "tunnel_ping_rtt")?.toInt(),
             chunkBytes = long(pix, "chunk_bytes"), bytesLeft = long(pix, "bytes_left"), bytesSpent = long(pix, "bytes_spent"),
             bytesBought = long(pix, "bytes_bought"), cost = pix?.optString("cost")?.let { token(it) },

@@ -23,6 +23,9 @@ import kotlin.math.roundToInt
  *
  * No value here is simulated: what the core does not report is not shown.
  */
+/** How long the wait for the exit to see a sent payment goes without a word (it normally takes up to a minute). */
+const val PAY_WAIT_SHOWN_S = 90.0
+
 class GnosisEngine(private val tunnel: () -> Tunnel, private val prefs: SharedPreferences? = null) : Engine() {
     override val simulatesSystem = false
     override val autoRenewFixed = true
@@ -249,6 +252,8 @@ class GnosisEngine(private val tunnel: () -> Tunnel, private val prefs: SharedPr
             s == null -> if (conn != Conn.CONNECTING) { conn = Conn.CONNECTING; cStart = now(); cDur = 60_000 }   // waiting for the core
             else -> {
                 if (s.exitId.isNotEmpty() && exits.any { it.id == s.exitId }) loc = s.exitId
+                val waitKey = if (s.stepName == org.gnosisvpn.stub.GnosisProtocol.PAYMENT_SENT) s.exitId else null
+                if (waitKey != payWaitKey) { payWaitKey = waitKey; payWaitSince = t }
                 alloc.keys.retainAll { it == loc }; allocAt.keys.retainAll { it == loc }
                 val e = ex(loc)
                 s.bytesLeft?.let { alloc[loc] = it / 1e6 }
@@ -324,7 +329,19 @@ class GnosisEngine(private val tunnel: () -> Tunnel, private val prefs: SharedPr
         val i = s.step ?: return null
         return ((i + 1).toFloat() / s.steps).coerceIn(0f, 1f)
     }
-    override fun connectIssue(): String? = session?.issue
+    /**
+     * The exit and the time the core started waiting for it to see a sent payment. The core reports
+     * no issue while it waits (phase awaiting_payment), however long that is: on the phone on
+     * 2026-12-04 a reconnect to GVPN-LT-1 waited 3 min on a dead route until the user gave up.
+     */
+    private var payWaitKey: String? = null
+    private var payWaitSince = 0.0
+
+    override fun connectIssue(): String? = session?.issue ?: payWaitKey?.let {
+        val waited = t - payWaitSince
+        if (waited < PAY_WAIT_SHOWN_S) null
+        else "The exit hasn’t confirmed the payment after ${(waited / 60).roundToInt().coerceAtLeast(1)} min. Gnosis VPN keeps waiting; you can also pick another exit."
+    }
     override fun connectStep(): String = session?.stepName ?: if (tunnel().phase != "running") "Waiting for the network" else "Opening a route to ${ex(loc).country}"
 
     /* ---- throughput, from WireGuard's counters ---- */
