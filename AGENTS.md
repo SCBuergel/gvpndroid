@@ -37,6 +37,7 @@ sync when behaviour it describes changes, but put implementation detail here.
 | Anything under `rust/` | `scripts/do-build/run.sh` on a droplet: the contract tests (`cargo test -p gnosis_vpn-android`), then the core build |
 | The droplet-id wait in `scripts/do-build/lib.sh` | `scripts/do-build/test-await-id.sh` (about 35 s, manual) |
 | VPN behaviour end to end | redroid, see [Testing in redroid](#testing-in-redroid) |
+| Lifecycle on a phone (network loss, Doze, process kill, background kill) | `scripts/gnosis-emulator.sh resilience` on a real emulator (a DO droplet with KVM; it pays the exit about 3 times) |
 
 - **Rust is not in the local gate.** The gate never compiles the Rust crate; its tests need the
   full upstream workspace, which is too heavy for this machine. Run `run.sh` before merging Rust
@@ -105,6 +106,9 @@ The UI never needs to know which backend it talks to.
   It decides whether to stop from the tunnel's current state, not from a posted event.
 - **`App.kt`:** picks the backend and enables exactly one of the two VpnServices, so Always-on
   VPN starts the backend in use.
+- **`ExitReasons.kt`:** on start, `App` logs how earlier processes ended (Android's
+  ApplicationExitInfo: low memory, swiped away, native crash with its abort message), each once.
+  A killed process leaves no crash file.
 - **`LogBuffer.kt`, `LogLevel.kt`:** the on-screen log, which includes the core's lines because
   a phone has no logcat to read them from. Levels are normal, verbose, paths (verbose plus the path planner) and debug.
 - **`MainActivity.kt`:** the original stub screen, now Settings → Developer screen. It has the
@@ -136,7 +140,9 @@ top of the real core.
   - **Exits:** the core's destinations with route health, quick-check latency, slots and load.
     Route health is the core's `percent_of_best` (this exit's path as a share of the best
     exit's), graded into bars as gnosis_vpn-app's `routeGrade()` does: 90, 60 and 25 percent.
-  - **The session:** connect phases, connected, reconnecting and stalls. It also tracks the
+  - **The session:** connect phases, connected, reconnecting and stalls. A core `stall` is a
+    suspicion it probes with pings, so it stays Connected; only the core's `reconnecting` is shown
+    as Reconnecting, and the session's time runs on through it (R8-2). It also tracks the
     data bought for the session (PIX chunks of 660 MB): data left, renewals, pending or failed
     payments, and an exit that went away. The core renews by itself, so there is no Auto-renew
     switch.
@@ -381,6 +387,8 @@ describes its behaviour for users.
   - A backlog of more than one message goes as one sealed attachment (up to 2 MB, kept 3 h).
   - When a stall or reconnect starts, the app logs the core's connection state and
     `nerd_stats`.
+  - Unsent lines are kept in `no_backup/debug-log-relay-unsent.txt`, rewritten every tick; the
+    next process sends them first under a marker line, so a killed process loses at most 10 s.
 - **Topic and public key:** read at build time from `~/.config/gvpndroid-secrets/` (`ntfy-topic`,
   `log-x25519.pub`). Without them the relay is off and hidden.
 - **Reading:** `scripts/relay-read.py [SINCE]`, or `-f` to follow; it needs `log-x25519.key`
@@ -388,6 +396,9 @@ describes its behaviour for users.
   - It fetches only `https://ntfy.sh/file/<id>` links, with size and time limits, and strips
     control characters.
   - In follow mode it reconnects and resumes after the last message shown.
+- **Building without it:** `-PnoRelay` compiles the debug APK with the release no-op stub instead
+  (no relay code, topic, key, crypto library or splash notice); `RELAY=0 scripts/check-apk.sh`
+  verifies that. The release workflow publishes such an APK next to the logging one.
 - **Removing it:** delete those files and the `DEBUG ONLY` blocks, then delete the calls the
   compiler reports.
 
@@ -405,8 +416,10 @@ GitHub pre-release:
    core), unpacks the pinned official package (`GNOSISVPN_DEB`, checked by SHA-256) through
    `scripts/gnosis-assets.sh`, then runs assembleDebug, lint, the unit tests and
    `PHONE_ONLY=1 scripts/check-apk.sh`.
-4. It publishes `gvpndroid-0.0.N-debug-logging.apk` and its `.sha256` file (every release logs to the
-   developer, so the file name and the release title must say so; owner rule 2026-11-23). A rebuild
+4. It publishes `gvpndroid-0.0.N-debug-logging.apk` (with the debug log relay; the file name and the
+   release title must say so, owner rule 2026-11-23) and `gvpndroid-0.0.N-debug-no-logging.apk` (the
+   same build with `-PnoRelay`, checked with `RELAY=0`; owner rule 2026-12-03), each with a `.sha256`
+   file. Same package and key: either installs over the other. `ReleaseNamingTest` enforces this. A rebuild
    of a tag first deletes that tag's earlier release. "Run workflow" by hand builds the
    same APK as a workflow artifact without publishing.
 

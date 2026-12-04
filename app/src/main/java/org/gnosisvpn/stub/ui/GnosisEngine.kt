@@ -279,7 +279,10 @@ class GnosisEngine(private val tunnel: () -> Tunnel, private val prefs: SharedPr
                     // this is connected-and-waiting, even after a failed payment (the core retries it).
                     // Never paused or reconnected for it: a new session restarts the payment (gvpndows).
                     s.awaitingPayment -> Conn.CONNECTED
-                    s.stalled -> Conn.RECONNECTING
+                    // A stall is the core's suspicion (inbound quiet or a missed tunnel ping), not a
+                    // reconnect: it pings and reconnects by itself if the exit stays silent, and then
+                    // reports "reconnecting". The phone on 2026-12-03 had 24 stalls in 40 min and one
+                    // reconnect; showing each as Reconnecting / Back online was noise.
                     else -> Conn.CONNECTED
                 }
                 val newPause = when {
@@ -291,7 +294,9 @@ class GnosisEngine(private val tunnel: () -> Tunnel, private val prefs: SharedPr
                 if (newConn == Conn.CONNECTING && conn != Conn.CONNECTING) { cStart = now(); cDur = 60_000 }
                 if (newConn == Conn.CONNECTED && conn != Conn.CONNECTED) {
                     val fromPause = conn == Conn.PAUSED || conn == Conn.RECONNECTING
-                    connSec = 0.0; if (firstRun) { firstRun = false; save() }
+                    // The same session continues after a pause or a reconnect in place: keep its time.
+                    if (!fromPause) connSec = 0.0
+                    if (firstRun) { firstRun = false; save() }
                     recent = (listOf(Recent(loc, t)) + recent.filter { it.id != loc }).take(6).toMutableList()
                     if (fromPause) setFlash(Tone.OK, "Back online.", "Connected through ${e.city} again.")
                     sessionStart = sessionStart ?: tn.stats()

@@ -68,7 +68,7 @@ object DebugLogRelay {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("on", value).apply()
         on = value
         LogBuffer.log(if (value) "${DebugLogRelayCore.OWN} on (encrypted log to the developer, $SCHEDULE)" else "${DebugLogRelayCore.OWN} off (turned off by the user)")
-        if (!value) exec.execute { queue.reset(LogBuffer.count()) }
+        if (!value) exec.execute { queue.reset(LogBuffer.count()); spill() }
     }
 
     /** Called once from App.onCreate. */
@@ -80,6 +80,8 @@ object DebugLogRelay {
         startedAt = System.currentTimeMillis()
         on = isOn(app)
         LogBuffer.log("debug build: log relay ${if (on) "on (encrypted log to the developer, $SCHEDULE; turn off in the bar at the top or in Settings)" else "off"}")
+        // Lines the previous process collected but was killed before sending go out first.
+        exec.execute { runCatching { restoreSpill() }.onFailure { LogBuffer.log("${DebugLogRelayCore.OWN} spill file unreadable: ${it.javaClass.simpleName}") } }
         exec.scheduleWithFixedDelay({ runCatching { tick() }.onFailure { LogBuffer.log("${DebugLogRelayCore.OWN} ${it.javaClass.simpleName}: ${it.message}") } },
             TICK_SEC, TICK_SEC, TimeUnit.SECONDS)
     }
@@ -111,7 +113,35 @@ object DebugLogRelay {
         }
     }
 
-    private fun tick(force: Boolean = false): DebugLogRelayCore.Outcome {
+    /** Unsent lines on disk (no_backup, app-private), rewritten every tick: see DebugLogRelayCore.encodeSpill. */
+    private fun spillFile() = java.io.File(app.noBackupFilesDir, "debug-log-relay-unsent.txt")
+    private var spilled = -1L
+
+    private fun restoreSpill() {
+        val f = spillFile()
+        if (!f.isFile) return
+        if (!on) { f.delete(); return }
+        val lines = DebugLogRelayCore.decodeSpill(f.readText())
+        queue.restore(lines)
+        LogBuffer.log("${DebugLogRelayCore.OWN} ${lines.size} lines the previous process left unsent are sent first")
+    }
+
+    /** Writes the queue's unsent lines (or removes the file when none are left); only when they changed. */
+    private fun spill() {
+        val sig = queue.cursor * 31 + queue.seq * 7 + queue.pending.size
+        if (sig == spilled) return
+        spilled = sig
+        val f = spillFile()
+        if (queue.pending.isEmpty()) { f.delete(); return }
+        val tmp = java.io.File(f.path + ".tmp")
+        tmp.writeText(DebugLogRelayCore.encodeSpill(queue.pending))
+        if (!tmp.renameTo(f)) tmp.delete()
+    }
+
+    private fun tick(force: Boolean = false): DebugLogRelayCore.Outcome =
+        tickInner(force).also { runCatching { spill() } }
+
+    private fun tickInner(force: Boolean): DebugLogRelayCore.Outcome {
         if (!on) { queue.reset(LogBuffer.count()); return DebugLogRelayCore.Outcome.NOTHING }
         val (fresh, next, lost) = LogBuffer.since(queue.cursor)
         queue.take(fresh, next, lost)

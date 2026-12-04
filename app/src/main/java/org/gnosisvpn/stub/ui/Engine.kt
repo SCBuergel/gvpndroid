@@ -256,6 +256,28 @@ open class Engine {
     open fun best(except: String? = null): Exit? =
         exits.filter { usable(it) && it.id != except && grade(it).k == "ok" }.maxByOrNull { grade(it).sc ?: -2.0 }
 
+    /**
+     * The location list (Locations page): every usable or offline exit, including the one in use
+     * and the current best, which also has its own Auto row above the list (owner, 2026-12-03:
+     * the best exit must always be in the list too). Filtered by the search, ordered by the tab;
+     * the first five unless "Show all exits". Returns the rows and whether more are hidden.
+     */
+    fun pickList(): Pair<List<Exit>, Boolean> {
+        val q = q.trim().lowercase()
+        val all = exits.filter { x -> usable(x) || x.offline || fullMsg?.id == x.id }
+        var list = when {
+            q.isNotEmpty() -> all.filter { it.city.lowercase().contains(q) || it.country.lowercase().contains(q) || it.place.lowercase().contains(q) }
+            ptab == "recent" -> recent.mapNotNull { r -> exOrNull(r.id) }.filter { it in all }
+            ptab == "rel" -> all.sortedWith(compareBy({ -it.pv }, { -it.fr }, { if (it.measured) it.ping else Int.MAX_VALUE }))
+            ptab == "alpha" -> all.sortedBy { it.country }
+            else -> all.sortedByDescending { grade(it).sc ?: -2.0 }
+        }
+        if (simple) list = list.filter { x -> !x.offline || x.id == loc }
+        val more = q.isEmpty() && !pall && list.size > 5
+        if (q.isEmpty() && !pall) list = list.take(5)
+        return list to more
+    }
+
     /* ---- system notifications: texts ---- */
     private val closeAct = "Close" to "nclose"
     protected fun nUpd() = Note("upd", "Update available", "Gnosis VPN $UPD_V is ready. Restarting takes a few seconds.", listOf("Restart to update" to "updNow", "Later" to "nclose"), proposed = true)

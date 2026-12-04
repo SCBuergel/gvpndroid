@@ -53,6 +53,14 @@ if [ -f "$topicf" ] && [ "${RELAY:-1}" = 1 ]; then
 elif echo "$listing" | grep -q 'splash_debug_notice.png'; then
     err "splash notice about the log relay, but the relay is not built in"
 fi
+# RELAY=0 (the release workflow's no-logging APK, built with -PnoRelay): none of the relay's code,
+# its crypto library or its topic may be in the APK.
+if [ "${RELAY:-1}" = 0 ]; then
+    echo "$defined" | grep -qF "'Lorg/gnosisvpn/stub/DebugLogRelayCore;'" && err "no-logging APK: DebugLogRelayCore is built in"
+    echo "$defined" | grep -q "'Lorg/bouncycastle/" && err "no-logging APK: the relay's crypto library is built in"
+    grep -qa 'ntfy.sh' "$tmp"/classes*.dex && err "no-logging APK: ntfy.sh is referenced"
+    if [ -f "$topicf" ]; then grep -qaF -f "$topicf" "$tmp"/classes*.dex && err "no-logging APK: the relay topic is built in"; fi
+fi
 
 perms=$("$bt/aapt2" dump permissions "$apk")
 for p in INTERNET ACCESS_NETWORK_STATE FOREGROUND_SERVICE FOREGROUND_SERVICE_SPECIAL_USE POST_NOTIFICATIONS CAMERA; do

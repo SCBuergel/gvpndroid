@@ -11,8 +11,11 @@ plugins {
 val relaySecrets = File(System.getenv("GVPNDROID_SECRETS") ?: "${System.getProperty("user.home")}/.config/gvpndroid-secrets")
 fun relaySecret(name: String, ok: Regex): String =
     File(relaySecrets, name).takeIf { it.isFile }?.readText()?.trim()?.takeIf { ok.matches(it) } ?: ""
-val relayTopic = relaySecret("ntfy-topic", Regex("[A-Za-z0-9_-]{16,64}"))
-val relayPubkey = relaySecret("log-x25519.pub", Regex("[A-Za-z0-9+/]{43}="))
+// -PnoRelay builds the debug APK WITHOUT the relay's code at all (the release builds' no-op stub instead,
+// no topic or key, no crypto library, no splash notice): the release workflow's "no-logging" APK.
+val noRelay = project.hasProperty("noRelay")
+val relayTopic = if (noRelay) "" else relaySecret("ntfy-topic", Regex("[A-Za-z0-9_-]{16,64}"))
+val relayPubkey = if (noRelay) "" else relaySecret("log-x25519.pub", Regex("[A-Za-z0-9+/]{43}="))
 // ---- end DEBUG ONLY
 
 android {
@@ -23,8 +26,8 @@ android {
         applicationId = "org.gnosisvpn.stub"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.0.7"
+        versionCode = 23
+        versionName = "0.0.8"
 
         // Phones: keep the prebuilt wireguard-go libraries for ARM, drop x86.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -52,6 +55,12 @@ android {
     // DEBUG ONLY. REMOVE BEFORE PRODUCTION: the splash notice about the log relay (src/debugRelay)
     // is added only when the relay is built in, so a debug APK never claims a relay it lacks.
     if (relayTopic.isNotEmpty() && relayPubkey.isNotEmpty()) sourceSets["debug"].res.srcDir("src/debugRelay/res")
+    if (noRelay) {
+        sourceSets["debug"].java.setSrcDirs(listOf("src/release/java"))
+        sourceSets["debug"].kotlin.setSrcDirs(listOf("src/release/java"))
+        sourceSets["testDebug"].java.setSrcDirs(emptyList<String>())
+        sourceSets["testDebug"].kotlin.setSrcDirs(emptyList<String>())
+    }
 
     testOptions {
         // The WireGuard config parser reads Build.VERSION; let android.jar stubs return defaults.
@@ -105,7 +114,7 @@ dependencies {
 
     // DEBUG ONLY. REMOVE BEFORE PRODUCTION: X25519 + ChaCha20-Poly1305 for the developer log relay
     // (Android has X25519 only from API 33). debugImplementation: release builds do not get it.
-    debugImplementation("org.bouncycastle:bcprov-jdk18on:1.77")
+    if (!noRelay) debugImplementation("org.bouncycastle:bcprov-jdk18on:1.77")
 
     testImplementation("junit:junit:4.13.2")
     // Real org.json for unit tests (android.jar's is a stub that returns defaults).

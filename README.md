@@ -56,12 +56,13 @@ You need an Android 8.0+ phone (64-bit ARM for the Gnosis backend; 32-bit ARM ph
 the WireGuard backend), and a small amount of wxHOPR and xDAI on Gnosis Chain, or a funding
 code.
 
-1. **Get an APK.** Download `gvpndroid-0.0.N-debug-logging.apk` from the repository's
-   [Releases](../../releases) page, or build one yourself (see [Building](#building)). The
-   `.sha256` file next to it has the checksum. These are debug builds with the debug log relay
-   on (see [below](#what-the-debug-log-relay-sends)). They install as
-   `org.gnosisvpn.stub.debug`, next to any other version, and each one installs over the
-   previous one.
+1. **Get an APK.** Each release on the repository's [Releases](../../releases) page has two:
+   `gvpndroid-0.0.N-debug-logging.apk` has the debug log relay on (see
+   [below](#what-the-debug-log-relay-sends)); `gvpndroid-0.0.N-debug-no-logging.apk` is the same
+   build without the relay's code and sends no log anywhere. Or build one yourself (see
+   [Building](#building)). The `.sha256` file next to each has its checksum. Both are debug builds
+   that install as `org.gnosisvpn.stub.debug`, next to any other version; each installs over the
+   previous one and over the other variant, keeping the node identity.
 2. **Install and open it.** On first start the app sets up the Gnosis backend by itself, with
    the data files bundled in the APK.
 3. **Back up the identity.** Settings → Developer screen → Export identity saves the node key

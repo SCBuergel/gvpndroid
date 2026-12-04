@@ -14,6 +14,12 @@
 #       A timed download that stalls is reported and retried once. The run's core log is saved to
 #       E2E_CORE_LOG (default ~/.cache/gvpndroid-e2e/core-<time>.log, outside the repository).
 #       Needs a funded node (setup done before). Manual only: every run pays the exit (PIX) twice.
+#   scripts/gnosis-emulator.sh resilience          what a phone does to the app, PASS/FAIL per step:
+#       connected, the network goes away for 30 s and comes back; Doze (forced idle) for 60 s; the
+#       process is killed while connected (the system restarts the service, which reconnects; the new
+#       process logs why the old one ended and sends the log lines it left unsent); disconnected in
+#       the background and killed, then started again and connected. Manual only: it pays the exit
+#       (PIX) about three times. Needs a real emulator (cmd connectivity, deviceidle), not redroid.
 # Config files hold no keys, but stay outside the repo: they are per-device settings.
 set -eu
 cd "$(dirname "$0")/.."
@@ -36,6 +42,34 @@ ipaddr() { tr -d '\r' | tail -1 | grep -E '^[0-9a-fA-F.:]+$' || true; }   # last
 props() {
     push_private "$1/gnosis.toml" gnosis.toml
     push_private "$1/gnosis.properties" gnosis.properties
+}
+
+fails=0
+# check/wait_for eval their argument: quote it with '...' so values are expanded there as data.
+check() { if eval "$2"; then echo "PASS: $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }
+wait_for() { n=$1; shift; while [ "$n" -gt 0 ]; do eval "$1" && return 0; sleep 3; n=$((n - 3)); done; return 1; }
+applog() { timeout 20 $A logcat -d -s GnosisVpnStub:I 2>/dev/null; }
+corelog() { timeout 20 $A logcat -d -s gnosisvpn:I 2>/dev/null; }
+on_tun() { timeout 10 $A shell ip route get 1.1.1.1 2>/dev/null | grep -q tun0; }
+pubip() { timeout 60 $A shell 'printf "GET / HTTP/1.0\r\nHost: ifconfig.me\r\nUser-Agent: curl\r\n\r\n" | nc -w 15 -q 30 -W 20 ifconfig.me 80' 2>/dev/null | ipaddr; }
+rx() { timeout 10 $A shell cat /proc/net/dev | awk '/tun0/{print $2}' | tr -cd '0-9'; }
+# GET $1 from host $2 through the tunnel, at most $3 bytes; prints the bytes received
+fetch() { timeout 400 $A shell "printf 'GET $1 HTTP/1.0\r\nHost: $2\r\n\r\n' | nc -w 30 -q 300 -W 30 $2 80 | head -c $3 | wc -c" 2>/dev/null | tr -cd '0-9'; }
+established() { corelog | grep -c "connection established successfully" || true; }
+# Connects, waits until the core lets user traffic through, prints the seconds it took.
+connect_timed() {
+    before=$(established); t0=$(date +%s)
+    "$0" connect
+    wait_for 300 '[ "$(established)" -gt "$before" ]' || { echo "-1"; return; }
+    echo $(( $(date +%s) - t0 ))
+}
+# Like fetch, for short probes: gives up after $3 seconds (default 40).
+probe() { timeout "${3:-40}" $A shell "printf 'GET $1 HTTP/1.0\r\nHost: deb.debian.org\r\n\r\n' | nc -w 15 -q 30 -W 15 deb.debian.org 80 | head -c $2 | wc -c" 2>/dev/null | tr -cd '0-9'; }
+flows() { [ "$(probe /debian/dists/stable/Release 100000)" -ge 50000 ] 2>/dev/null; }
+apppid() { $A shell pidof $PKG 2>/dev/null | tr -d '\r'; }
+save_core_log() {
+    core_log=${E2E_CORE_LOG:-$HOME/.cache/gvpndroid-e2e/core-$(date +%Y%m%d-%H%M%S).log}
+    mkdir -p "$(dirname "$core_log")" && { applog; corelog; } > "$core_log" 2>/dev/null && echo "info: app and core log saved to $core_log"
 }
 
 case "${1:-}" in
@@ -76,25 +110,6 @@ print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else print("360 1
     ;;
 log) $A logcat -d -s GnosisVpnStub:I gnosisvpn:I AndroidRuntime:E DEBUG:F | tail -n "${2:-80}" ;;
 e2e)
-    fails=0
-    # check/wait_for eval their argument: quote it with '...' so values are expanded there as data.
-    check() { if eval "$2"; then echo "PASS: $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }
-    wait_for() { n=$1; shift; while [ "$n" -gt 0 ]; do eval "$1" && return 0; sleep 3; n=$((n - 3)); done; return 1; }
-    applog() { timeout 20 $A logcat -d -s GnosisVpnStub:I 2>/dev/null; }
-    corelog() { timeout 20 $A logcat -d -s gnosisvpn:I 2>/dev/null; }
-    on_tun() { timeout 10 $A shell ip route get 1.1.1.1 2>/dev/null | grep -q tun0; }
-    pubip() { timeout 60 $A shell 'printf "GET / HTTP/1.0\r\nHost: ifconfig.me\r\nUser-Agent: curl\r\n\r\n" | nc -w 15 -q 30 -W 20 ifconfig.me 80' 2>/dev/null | ipaddr; }
-    rx() { timeout 10 $A shell cat /proc/net/dev | awk '/tun0/{print $2}' | tr -cd '0-9'; }
-    # GET $1 from host $2 through the tunnel, at most $3 bytes; prints the bytes received
-    fetch() { timeout 400 $A shell "printf 'GET $1 HTTP/1.0\r\nHost: $2\r\n\r\n' | nc -w 30 -q 300 -W 30 $2 80 | head -c $3 | wc -c" 2>/dev/null | tr -cd '0-9'; }
-    established() { corelog | grep -c "connection established successfully" || true; }
-    # Connects, waits until the core lets user traffic through, prints the seconds it took.
-    connect_timed() {
-        before=$(established); t0=$(date +%s)
-        "$0" connect
-        wait_for 300 '[ "$(established)" -gt "$before" ]' || { echo "-1"; return; }
-        echo $(( $(date +%s) - t0 ))
-    }
     $A logcat -G 16M >/dev/null 2>&1 || true   # the checks read the whole run's log back
     $A logcat -c
     "$0" restart
@@ -154,5 +169,65 @@ e2e)
     mkdir -p "$(dirname "$core_log")" && corelog > "$core_log" 2>/dev/null && echo "info: core log saved to $core_log"
     [ "$fails" = 0 ] && echo "E2E PASS" || { echo "E2E FAIL ($fails)"; exit 1; }
     ;;
-*) sed -n '2,17p' "$0"; exit 2 ;;
+resilience)
+    $A logcat -G 16M >/dev/null 2>&1 || true
+    $A logcat -c
+    "$0" restart
+    check "core reaches run mode running" "wait_for 240 'applog | grep -q \"run mode running\"'"
+    check "locations discovered" "wait_for 120 'applog | grep -qE \"[0-9]+ locations:\"'"
+    secs=$(connect_timed); echo "info: connect took ${secs} s"
+    check "connected within 300 s" '[ "$secs" -ge 0 ]'
+    check "traffic flows through tun0" 'on_tun && flows'
+
+    # 1. The network goes away (a tunnel, a lift, airplane mode) and comes back.
+    $A shell cmd connectivity airplane-mode enable; sleep 30
+    check "the VPN stays in place while offline (default route via tun0)" 'on_tun'
+    $A shell cmd connectivity airplane-mode disable; t0=$(date +%s)
+    check "traffic flows again within 240 s of the network's return" "wait_for 240 flows"
+    echo "info: back after $(( $(date +%s) - t0 )) s; core reconnects so far: $(applog | grep -c 'core is reconnecting' || true)"
+
+    # 2. Doze: the system forces idle; a VPN with a foreground service keeps working.
+    pid=$(apppid)
+    $A shell dumpsys deviceidle force-idle >/dev/null; sleep 60
+    check "traffic flows during Doze" "wait_for 60 flows"
+    $A shell dumpsys deviceidle unforce >/dev/null
+    check "the process survived Doze" '[ "$(apppid)" = "$pid" ]'
+
+    # 3. The process is killed while connected (low memory, a native crash).
+    count() { applog | grep -c "$1" || true; }
+    new_pid() { p=$(apppid); [ -n "$p" ] && [ "$p" != "$old_pid" ]; }
+    more() { [ "$(count "$1")" -gt "$2" ]; }
+    old_pid=$(apppid); ended=$(count "previous process ended"); runs=$(count "run mode running")
+    $A shell run-as $PKG kill -9 "$old_pid"; t0=$(date +%s)
+    check "the system restarts the service in a new process within 180 s" "wait_for 180 new_pid"
+    check "the restarted service reconnects and traffic flows within 360 s" "wait_for 360 'on_tun && flows'"
+    echo "info: back after the kill in $(( $(date +%s) - t0 )) s"
+    check "the new process logs why the old one ended" "wait_for 30 'more \"killed by a signal\" 0'"
+    if applog | grep -q "debug build: log relay on"; then
+        check "the relay sends the lines the killed process left unsent" "wait_for 30 'more \"left unsent are sent first\" 0'"
+    fi
+
+    # 4. Disconnected, in the background, killed (what the phone did on 2026-12-03), then used again.
+    "$0" connect
+    check "tunnel down after disconnect" "wait_for 60 '! on_tun'"
+    $A shell input keyevent KEYCODE_HOME; sleep 5
+    old_pid=$(apppid); ended=$(count "previous process ended"); runs=$(count "run mode running")
+    $A shell am kill $PKG
+    gone() { [ "$(apppid)" != "$old_pid" ]; }
+    more_ended() { more "previous process ended" "$ended"; }
+    more_runs() { more "run mode running" "$runs"; }
+    check "the idle background process can be killed" "wait_for 30 gone"
+    $A shell am start -W -n $PKG/$ACT >/dev/null
+    check "the next start logs why the previous process ended" "wait_for 60 more_ended"
+    check "core reaches run mode running again" "wait_for 240 more_runs"
+    secs=$(connect_timed); echo "info: connect after the kill took ${secs} s"
+    check "connects again after the kill" '[ "$secs" -ge 0 ] && wait_for 30 on_tun && flows'
+    "$0" connect
+    check "tunnel down at the end" "wait_for 60 '! on_tun'"
+    applog | grep -E "previous process ended|left unsent|state ->|core is reconnecting|default network" | sed 's/^/app: /' | tail -40
+    corelog | grep -E "WARN|ERROR" | sed 's/^/core: /' | tail -30
+    save_core_log
+    [ "$fails" = 0 ] && echo "RESILIENCE PASS" || { echo "RESILIENCE FAIL ($fails)"; exit 1; }
+    ;;
+*) sed -n '2,23p' "$0"; exit 2 ;;
 esac

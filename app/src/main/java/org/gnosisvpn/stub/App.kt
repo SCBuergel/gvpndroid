@@ -127,6 +127,7 @@ class App : Application() {
             ?: LogBuffer.log("gnosis core: ${GnosisNative.version()}, config check: " +
                 (java.io.File(noBackupFilesDir, "gnosis.toml").takeIf { it.isFile }?.let { GnosisNative.checkConfig(it.readText()) ?: "ok" } ?: "no config yet"))
         reportPreviousCrash()
+        runCatching { reportExitReasons() }.onFailure { LogBuffer.log("exit reasons unavailable: ${it.javaClass.simpleName}: ${it.message}") }
         try {
             watchNetwork()
         } catch (e: Exception) {
@@ -153,6 +154,35 @@ class App : Application() {
     }
 
     private fun crashFile() = java.io.File(filesDir, "last-crash.txt")
+
+    /**
+     * Logs how the previous processes ended (ExitReasons), once each: a kill or a native crash
+     * leaves no crash file and loses the log lines not sent yet.
+     */
+    private fun reportExitReasons() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        val am = getSystemService(android.app.ActivityManager::class.java)
+        val prefs = getSharedPreferences("exit_reasons", MODE_PRIVATE)
+        val infos = am.getHistoricalProcessExitReasons(packageName, 0, 8)
+        val exits = infos.map { ExitReasons.Exit(it.timestamp, it.reason, it.status, it.importance, it.description, it.pss, it.rss) }
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+        val fresh = ExitReasons.unseen(exits, prefs.getLong("seen_until", 0))
+        for (e in fresh) {
+            LogBuffer.log(ExitReasons.describe(e) { fmt.format(java.util.Date(it)) })
+            if (e.reason == ExitReasons.CRASH_NATIVE) {
+                val info = infos.first { it.timestamp == e.timestamp }
+                runCatching { info.traceInputStream?.use { s -> s.readNBytesCompat(512 * 1024) } }.getOrNull()
+                    ?.let { ExitReasons.nativeHints(it) }?.forEach { LogBuffer.log("  $it") }
+            }
+        }
+        exits.maxOfOrNull { it.timestamp }?.let { prefs.edit().putLong("seen_until", it).apply() }
+    }
+
+    private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(16 * 1024)
+        while (out.size() < max) { val n = read(buf, 0, minOf(buf.size, max - out.size())); if (n < 0) break; out.write(buf, 0, n) }
+        return out.toByteArray()
+    }
 
     /** Logs underlying network changes (Wi-Fi <-> mobile), which is where roaming problems show up. */
     private fun watchNetwork() {

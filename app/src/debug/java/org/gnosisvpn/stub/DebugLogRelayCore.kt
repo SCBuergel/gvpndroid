@@ -50,6 +50,27 @@ object DebugLogRelayCore {
         }
     }
 
+    /** Heads the lines a previous process left unsent (restored from its spill file). */
+    const val PREVIOUS = "[the previous process ended before sending these lines]"
+
+    /**
+     * The spill file: the queue's unsent lines, one per line, so a process that is killed (the
+     * phone on 2026-12-03 lost the last 5 minutes before a disconnect) still has them sent by the
+     * next one. Backslashes and line breaks inside a line are escaped.
+     */
+    fun encodeSpill(lines: Collection<String>): String =
+        lines.joinToString("\n") { it.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r") }
+
+    fun decodeSpill(text: String): List<String> = if (text.isEmpty()) emptyList() else text.split('\n').map { l ->
+        val out = StringBuilder(); var i = 0
+        while (i < l.length) {
+            val c = l[i]
+            if (c == '\\' && i + 1 < l.length) { out.append(when (l[i + 1]) { 'n' -> '\n'; 'r' -> '\r'; else -> l[i + 1] }); i += 2 }
+            else { out.append(c); i++ }
+        }
+        out.toString()
+    }
+
     /** Marks the relay's own log lines; they never make a tick urgent (a failing relay must not spend the reserve). */
     const val OWN = "debug log relay:"
 
@@ -144,6 +165,17 @@ object DebugLogRelayCore {
 
         /** A waiting line looks like a problem (the relay's own lines excluded): it may go out at once. */
         fun hasUrgent(): Boolean = pending.any { !it.contains(OWN) && URGENT.containsMatchIn(it) }
+
+        /**
+         * Puts lines a previous process collected but never sent (its spill file) ahead of
+         * everything else, under a marker line, so they go out first.
+         */
+        fun restore(lines: List<String>) {
+            if (lines.isEmpty()) return
+            val all = listOf(PREVIOUS) + lines
+            for (l in all.asReversed()) pending.addFirst(l)
+            while (pending.size > maxPending) { pending.removeFirst(); dropped++ }
+        }
 
         /** Switched off: forget everything up to [now] (LogBuffer's count); nothing old is sent later. */
         fun reset(now: Long) { pending.clear(); dropped = 0; cursor = now }

@@ -98,17 +98,7 @@ fun PickPage(eng: Engine, act: Act) {
 private fun PickRows(eng: Engine, act: Act) {
     val p = LocalPal.current
     val on = eng.isOn() || eng.conn == Conn.PAUSED; val q = eng.q.trim().lowercase(); val b = eng.best()
-    val all = eng.exits.filter { x -> (eng.usable(x) || x.offline || eng.fullMsg?.id == x.id) && (q.isNotEmpty() || x.id != eng.loc || eng.ptab == "recent") }
-    var list = when {
-        q.isNotEmpty() -> all.filter { it.city.lowercase().contains(q) || it.country.lowercase().contains(q) || it.place.lowercase().contains(q) }
-        eng.ptab == "recent" -> eng.recent.mapNotNull { r -> eng.exOrNull(r.id) }.filter { it in all }
-        eng.ptab == "rel" -> all.sortedWith(compareBy({ -it.pv }, { -it.fr }, { if (it.measured) it.ping else Int.MAX_VALUE }))
-        eng.ptab == "alpha" -> all.sortedBy { it.country }
-        else -> all.sortedByDescending { eng.grade(it).sc ?: -2.0 }
-    }
-    if (eng.simple) list = list.filter { x -> (!x.offline || x.id == eng.loc) && !(q.isEmpty() && eng.ptab == "best" && b != null && x.id == b.id) }
-    val more = q.isEmpty() && !eng.pall && list.size > 5
-    if (q.isEmpty() && !eng.pall) list = list.take(5)
+    val (list, more) = eng.pickList()
     Column(Modifier.padding(horizontal = 8.dp)) {
         if (q.isEmpty() && eng.ptab == "best") {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(p.surfLo), verticalAlignment = Alignment.CenterVertically) {

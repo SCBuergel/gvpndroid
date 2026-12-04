@@ -1,5 +1,7 @@
-# Builds the phone APK (Rust core for arm64-v8a, the Gnosis data files, the app) and publishes it
-# as a GitHub release. Trigger: push a tag v0.0.N that matches versionName in app/build.gradle.kts,
+# Builds the phone APKs (Rust core for arm64-v8a, the Gnosis data files, the app) and publishes them
+# as a GitHub release: one with the debug log relay (-debug-logging.apk) and one built without any of
+# the relay's code (-debug-no-logging.apk, -PnoRelay; owner decision 2026-12-03). Both are the same
+# debug build otherwise (same package and signing key), so either installs over the other. Trigger: push a tag v0.0.N that matches versionName in app/build.gradle.kts,
 # or run it by hand ("Run workflow") to build without publishing.
 #
 # Repository secrets:
@@ -173,24 +175,37 @@ jobs:
           [ -s "$d/log-x25519.pub" ] || { echo "::error::no relay public key"; exit 1; }
           echo "RELAY_NOTE=Debug build: the debug log relay is on and sends the app's log, encrypted, to the developer (see the README)." >> "$GITHUB_ENV"
 
-      - name: Build, lint, unit tests, APK check
+      - name: Build, lint, unit tests, APK check (with logging)
         run: |
           ./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest -PphoneOnly
           PHONE_ONLY=1 sh scripts/check-apk.sh
           signed=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
           [ "$signed" = "$SIGNING_CERT_SHA256" ] || { echo "::error::APK signed with $signed, expected $SIGNING_CERT_SHA256"; exit 1; }
-          # Every release logs to the developer: the file name must say so.
+          # This APK logs to the developer: the file name must say so.
           out=gvpndroid-${{ steps.version.outputs.name }}-debug-logging.apk
           cp app/build/outputs/apk/debug/app-debug.apk "$out"
           sha256sum "$out" | tee "$out.sha256"
           echo "APK=$out" >> "$GITHUB_ENV"
 
+      - name: Build and check the APK without logging
+        run: |
+          ./gradlew --no-daemon assembleDebug -PphoneOnly -PnoRelay
+          RELAY=0 PHONE_ONLY=1 sh scripts/check-apk.sh
+          signed=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          [ "$signed" = "$SIGNING_CERT_SHA256" ] || { echo "::error::APK signed with $signed, expected $SIGNING_CERT_SHA256"; exit 1; }
+          nolog=gvpndroid-${{ steps.version.outputs.name }}-debug-no-logging.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "$nolog"
+          sha256sum "$nolog" | tee "$nolog.sha256"
+          echo "APK_NOLOG=$nolog" >> "$GITHUB_ENV"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: gvpndroid-${{ steps.version.outputs.name }}-debug-logging
+          name: gvpndroid-${{ steps.version.outputs.name }}-debug
           path: |
             ${{ env.APK }}
             ${{ env.APK }}.sha256
+            ${{ env.APK_NOLOG }}
+            ${{ env.APK_NOLOG }}.sha256
 
       - name: Publish the release
         if: github.ref_type == 'tag'
@@ -198,17 +213,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > notes.md <<EOF
-          **DEBUG BUILD WITH LOGGING ON.** This APK sends the app's complete log (app and VPN core, including
-          exits, addresses and network details), encrypted, to the developer: every 30 s for the first
-          15 minutes after start, then every few minutes. It can be turned off in the bar at the top of
-          the app or in Settings → Logs. Do not install it if you do not want that.
+          **TWO DEBUG BUILDS; ONE HAS LOGGING ON.** \`$APK\` sends the app's complete log (app and VPN core,
+          including exits, addresses and network details), encrypted, to the developer: every 30 s for the
+          first 15 minutes after start, then every few minutes. It can be turned off in the bar at the top
+          of the app or in Settings → Logs. \`$APK_NOLOG\` is the same build without any of that code: it
+          sends no log anywhere. Pick one; either installs over the other and keeps the node identity.
 
           Prototype build ${{ steps.version.outputs.name }}, phones with 64-bit ARM (Android 8.0+).
 
           Read the README before installing: the node identity and its funds are real.
           Installs as org.gnosisvpn.stub.debug; disconnect before installing an update.
 
-          SHA-256: $(cut -d' ' -f1 "$APK.sha256")
+          SHA-256 ($APK): $(cut -d' ' -f1 "$APK.sha256")
+          SHA-256 ($APK_NOLOG): $(cut -d' ' -f1 "$APK_NOLOG.sha256")
           Core: gnosis_vpn-client ${CLIENT_REV} (${CLIENT_REPO}); data files: ${GNOSISVPN_DEB}.
           EOF
-          gh release create "$GITHUB_REF_NAME" "$APK" "$APK.sha256" --title "gvpndroid ${{ steps.version.outputs.name }} (debug build, logging on)" --notes-file notes.md --prerelease
+          gh release create "$GITHUB_REF_NAME" "$APK" "$APK.sha256" "$APK_NOLOG" "$APK_NOLOG.sha256" --title "gvpndroid ${{ steps.version.outputs.name }} (debug builds: with logging on, and without logging)" --notes-file notes.md --prerelease
