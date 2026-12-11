@@ -177,8 +177,9 @@ jobs:
 
       - name: Build, lint, unit tests, APK check (with logging)
         run: |
-          ./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest -PphoneOnly
-          PHONE_ONLY=1 sh scripts/check-apk.sh
+          set -o pipefail
+          ./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest -PphoneOnly 2>&1 | tee "$RUNNER_TEMP/build.log"
+          PHONE_ONLY=1 sh scripts/check-apk.sh 2>&1 | tee -a "$RUNNER_TEMP/build.log"
           signed=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
           [ "$signed" = "$SIGNING_CERT_SHA256" ] || { echo "::error::APK signed with $signed, expected $SIGNING_CERT_SHA256"; exit 1; }
           # This APK logs to the developer: the file name must say so.
@@ -197,6 +198,20 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "$nolog"
           sha256sum "$nolog" | tee "$nolog.sha256"
           echo "APK_NOLOG=$nolog" >> "$GITHUB_ENV"
+
+      # Job logs need admin rights to read, annotations don't: a failure says why on the run's public page.
+      - name: Say why the build failed
+        if: failure()
+        run: |
+          python3 -I - app/build/test-results/testDebugUnitTest <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          for f in sorted(glob.glob(sys.argv[1] + "/*.xml")):
+              for case in ET.parse(f).getroot().iter("testcase"):
+                  for bad in list(case.findall("failure")) + list(case.findall("error")):
+                      text = (bad.get("message") or bad.text or "")[:1500].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+                      print(f"::error title={case.get('classname')}.{case.get('name')}::{text}")
+          PY
+          [ -f "$RUNNER_TEMP/build.log" ] && echo "::error title=end of the build log::$(grep -v '^$' "$RUNNER_TEMP/build.log" | tail -n 40 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')" || true
 
       - uses: actions/upload-artifact@v4
         with:
