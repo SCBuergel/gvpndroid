@@ -12,7 +12,7 @@ import java.math.BigDecimal
 
 /**
  * What the UI shows comes from these parsers: exit health, the session with its data chunks, the
- * wallet and start-up steps. Samples follow client 1eb6e6ec's IPC v7 types
+ * wallet and start-up steps. Samples follow client 82f159b6's IPC v9 types
  * (gnosis_vpn-ipc protocol.rs); the running status is a real reply from tests/protocol.json.
  */
 class GnosisLiveDataTest {
@@ -63,12 +63,17 @@ class GnosisLiveDataTest {
 
     @Test fun sessionConnectedWithData() {
         val s = GnosisProtocol.session(status("""{"type":"connected","destination":"gvpn-ger-1-j9os","since":1794944505000,"tunnel_ping_rtt":380,"stall":null,
-            "pix":{"phase":{"type":"funded"},"chunks_committed":2,"chunks_paid":2,"chunks_failed":0,"chunk_bytes":660160512,
-                   "bytes_bought":1320321024,"cost":"11882889216000000000","bytes_spent":700000000,"bytes_left":620321024,"bytes_received":690000000,"empty_in":1800000}}"""))!!
+            "pix":{"phase":{"type":"funded"},"chunk_bytes":660160512,"bytes_bought":1320321024,"bytes_left":620321024}}"""))!!
+        assertNull(s.emptyInSec); assertNull(s.bytesSpent); assertNull(s.cost)
+        // IPC v9: the counters are in nerd_stats.
+        val c = GnosisProtocol.withCounters(s, fixture.getJSONObject("nerd_stats_connected").toString())
         assertEquals(380, s.pingMs)
         assertEquals(620321024L, s.bytesLeft); assertEquals(1320321024L, s.bytesBought)
-        assertEquals(1800L, s.emptyInSec); assertEquals(Tunnel.Payment.FUNDED, s.payment)
-        assertEquals(0, BigDecimal("11.882889216").compareTo(s.cost))
+        assertEquals(1800L, c.emptyInSec); assertEquals(700000000L, c.bytesSpent); assertEquals(Tunnel.Payment.FUNDED, c.payment)
+        assertEquals(0, BigDecimal("11.882889216").compareTo(c.cost))
+        assertEquals(s.copy(bytesSpent = c.bytesSpent, cost = c.cost, emptyInSec = c.emptyInSec), c)
+        assertEquals("no counters yet", s, GnosisProtocol.withCounters(s, """{"type":"nerd_stats","data":{"type":"no_info"}}"""))
+        assertEquals("an error reply", s, GnosisProtocol.withCounters(s, """{"error":"core is not running","transient":true}"""))
         assertEquals(s.steps - 1, s.step)
         assertFalse(s.stalled)
     }
@@ -76,7 +81,7 @@ class GnosisLiveDataTest {
     @Test fun stalledWaitingForPayment() {
         val s = GnosisProtocol.session(status("""{"type":"connected","destination":"x","since":1,"tunnel_ping_rtt":null,
             "stall":{"since":2,"failed_pings":3,"reconnect_at":5,"awaiting_payment_since":3},
-            "pix":{"phase":{"type":"payment_failed"},"chunks_committed":1,"chunks_paid":1,"chunks_failed":1,"chunk_bytes":10,"bytes_bought":10,"cost":"0"}}"""))!!
+            "pix":{"phase":{"type":"payment_failed"},"chunk_bytes":10,"bytes_bought":10,"bytes_left":null}}"""))!!
         assertTrue(s.stalled); assertTrue(s.awaitingPayment); assertEquals(Tunnel.Payment.FAILED, s.payment)
         assertNull(s.bytesLeft)
         val r = GnosisProtocol.session(status("""{"type":"reconnecting","destination":"x","since":1,"phase":null}"""))!!
@@ -120,6 +125,7 @@ class GnosisLiveDataTest {
     @Test fun trafficCounters() {
         val r = GnosisProtocol.rxTx("""{"type":"nerd_stats","data":{"type":"connected","conn":{"wg_stats":{"current":{"at":1,"tx_bytes":500,"rx_bytes":9000,"rtt_ms":null,"estimated_loss":0.0},"history":[]}}}}""")
         assertEquals(9000L to 500L, r)
+        assertEquals(9000L to 500L, GnosisProtocol.rxTx(fixture.getJSONObject("nerd_stats_connected").toString()))
         assertNull(GnosisProtocol.rxTx("""{"type":"nerd_stats","data":{"type":"no_info"}}"""))
     }
 
@@ -173,6 +179,8 @@ class GnosisLiveDataTest {
         assertNull(GnosisProtocol.connectIssue(null))
         val route = GnosisProtocol.connectIssue(JSONObject("""{"kind":{"type":"payment_route_unavailable"},"attempts":1,"message":"x"}"""))
         assertEquals("The exit doesn’t open the route to the payment service. Retrying.", route)
+        val peers = GnosisProtocol.connectIssue(JSONObject("""{"kind":{"type":"peers_unavailable"},"attempts":1,"message":"x"}"""))
+        assertEquals("Can’t get the list of nodes right now. Retrying.", peers)
         val gone = GnosisProtocol.connectIssue(JSONObject("""{"kind":{"type":"registration_failed","reason":{"type":"not_found"}},"attempts":2,"message":"404"}"""))
         assertEquals("The exit doesn’t know this connection. Retrying (attempt 2).", gone)
         val host = GnosisProtocol.connectIssue(JSONObject("""{"kind":{"type":"internal","reason":{"type":"wire_guard"}},"attempts":1,"message":"x"}"""))

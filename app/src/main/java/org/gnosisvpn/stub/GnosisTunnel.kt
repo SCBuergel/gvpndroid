@@ -334,7 +334,10 @@ class GnosisTunnel(private val context: Context) : Tunnel {
                 failure = GnosisProtocol.failure(data)
                 chunkBytes = GnosisProtocol.chunkBytes(data)
                 // the session names the exit by the core's id; the UI keys exits by address
-                session = GnosisProtocol.session(data)?.let { s -> s.copy(exitId = find(s.exitId)?.address ?: s.exitId) }
+                // Its counters (PIX, WireGuard) come from nerd_stats, asked only while there is a session.
+                val current = GnosisProtocol.session(data)?.let { s -> s.copy(exitId = find(s.exitId)?.address ?: s.exitId) }
+                val nerdStats = if (current != null && runMode == "running") GnosisNative.command(GnosisProtocol.NERD_STATS) else null
+                session = if (current != null && nerdStats != null) GnosisProtocol.withCounters(current, nerdStats) else current
                 // Diagnostics: when a stall or a reconnect starts, record what the core saw (the
                 // connection with its stall and PIX state, and nerd_stats: WireGuard counters
                 // history, SURBs). It goes to the log (and, in debug builds, the log relay).
@@ -351,8 +354,7 @@ class GnosisTunnel(private val context: Context) : Tunnel {
                     }
                     balanceDue = now + 20_000
                 }
-                counters = if (session != null && runMode == "running") GnosisProtocol.rxTx(GnosisNative.command(GnosisProtocol.NERD_STATS))
-                    ?.let { (rx, tx) -> Tunnel.Stats(rx, tx, null) } else null
+                counters = nerdStats?.let { GnosisProtocol.rxTx(it) }?.let { (rx, tx) -> Tunnel.Stats(rx, tx, null) }
                 val names = destinations.joinToString(", ") { it.toLocation().label }
                 if (names != lastDests && names.isNotEmpty()) { LogBuffer.log("gnosis: ${destinations.size} locations: $names"); lastDests = names }
             }

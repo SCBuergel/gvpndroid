@@ -385,6 +385,9 @@ fn handle_request(generation: u64, request: RequestToRoot) {
         RequestToRoot::TearDownWg => push_event(json!({ "type": "teardown" })),
         RequestToRoot::Ping { request_id, options } => {
             runtime().spawn(async move {
+                // As the desktop root: waits out the burst of held handshake replies, so the echo
+                // leaves on the last WireGuard session.
+                tokio::time::sleep(Duration::from_secs(1)).await;
                 let res = tap::ping(options.address, options.timeout, options.seq_count).await;
                 match &res {
                     Ok(rtt) => tracing::debug!(?rtt, "in-tunnel ping"),
@@ -456,7 +459,11 @@ fn prepare_and_spawn(
     if mode == gnosis_vpn_ipc::Mode::Bootstrap && config.bootstrap.is_none() {
         tracing::warn!("bootstrap mode asked for, but the config has no [bootstrap] section; running in normal mode");
     }
-    let config = config.in_mode(mode);
+    let mut config = config.in_mode(mode);
+    // The gas refuel sells wxHOPR from the Safe on CoW Protocol, by default only while connected so
+    // that CoW sees the exit's address. Here the app is excluded from its own VPN, so CoW would see
+    // the phone's real address next to the Safe: never refuel by itself.
+    config.refuel.enabled = false;
     // The PIX prover (curvy-witnesscalc) finds its proving files only through this variable; on
     // desktop root sets it when spawning the worker. Without it PIX payments fail and the exit
     // stalls inbound traffic until it is paid.
@@ -476,7 +483,8 @@ fn prepare_and_spawn(
     // The app passes the network name (it keys the identity, Safe cache and PIX state
     // directories), so the node identity never moves. The desktop worker asks Blokli for it
     // instead (SpawnParams::query_network); the app's name is the one the identity was made under.
-    let spawn = SpawnParams::new(AllowFlags::default(), blokli_url, Some(blokli_ip), dirs);
+    let cow_api_url = url::Url::parse(gnosis_vpn_lib::hopr::DEFAULT_COW_API_URL).map_err(|e| format!("cow url: {e}"))?;
+    let spawn = SpawnParams::new(AllowFlags::default(), blokli_url, Some(blokli_ip), cow_api_url, dirs);
     let params = WorkerParams::new(spawn, blokli_ip, network).map_err(|e| format!("network: {e}"))?;
     params.ensure_dirs().map_err(|e| format!("state dirs: {e}"))?;
 
@@ -749,6 +757,7 @@ mod tests {
     fn status_samples_are_responses() {
         let f = fixture();
         for key in ["status_running", "status_preparing_safe", "status_warmup_issue", "status_connecting_paying"] {
+            assert!(!f[key].to_string().contains("\"chunks_paid\""), "{key}: the PIX counters moved to nerd_stats (since IPC v8)");
             let parsed: Result<Response, _> = serde_json::from_value(f[key].clone());
             assert!(parsed.is_ok(), "{key} is not a Response: {parsed:?}");
             // Round trip: what the bridge sends Kotlin keeps the fields the app reads.
@@ -761,7 +770,7 @@ mod tests {
         assert_eq!(w["data"]["run_mode"]["issue"]["kind"]["type"], "unreachable");
         assert!(w["data"]["run_mode"]["issue"]["message"].is_string());
         // GnosisProtocol.session reads connection.step.type, step.payment.type, issue.kind.type and
-        // issue.kind.reason.type (IPC v7).
+        // issue.kind.reason.type (IPC v9).
         let p = serde_json::to_value(serde_json::from_value::<Response>(f["status_connecting_paying"].clone()).unwrap()).unwrap();
         let c = &p["data"]["connection"];
         assert_eq!(c["step"]["type"], "paying");
@@ -775,6 +784,24 @@ mod tests {
             reason: gnosis_vpn_ipc::InternalFailure::WireGuard,
         };
         assert_eq!(serde_json::to_value(internal).unwrap(), serde_json::json!({"type": "internal", "reason": {"type": "wire_guard"}}));
+    }
+
+    /// GnosisProtocol.pixCounters and rxTx read data.conn.pix and data.conn.wg_stats of nerd_stats.
+    #[test]
+    fn nerd_stats_sample_is_a_response() {
+        let parsed: Response = serde_json::from_value(fixture()["nerd_stats_connected"].clone()).expect("a nerd_stats Response");
+        let conn = &serde_json::to_value(parsed).unwrap()["data"]["conn"];
+        assert_eq!(conn["pix"]["bytes_spent"], 700000000);
+        assert_eq!(conn["pix"]["empty_in"], 1800000);
+        assert!(conn["pix"]["cost"].is_string());
+        assert_eq!(conn["wg_stats"]["current"]["rx_bytes"], 9000);
+    }
+
+    /// The connect issue names GnosisProtocol.connectIssue words (IPC v9).
+    #[test]
+    fn peers_unavailable_keeps_its_wire_name() {
+        let kind = serde_json::to_value(gnosis_vpn_ipc::ConnectIssueKind::PeersUnavailable).unwrap();
+        assert_eq!(kind, serde_json::json!({"type": "peers_unavailable"}));
     }
 
     /// A request of an earlier core is never answered into a later one (request ids restart).

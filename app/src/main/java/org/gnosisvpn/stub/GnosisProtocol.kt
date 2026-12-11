@@ -163,7 +163,7 @@ object GnosisProtocol {
 
     /** ConnectPhase to step, for a reconnect the core reports without a step. */
     private val PHASE_STEP = mapOf(
-        "init" to "checking_exit", "gather_peer_ips" to "checking_exit", "killswitch_lockdown" to "securing",
+        "init" to "checking_exit", "killswitch_lockdown" to "securing",
         "generating_wg" to "securing", "register_wg" to "securing", "opening_ping" to "opening_tunnel",
         "establish_wg_tunnel" to "opening_tunnel", "awaiting_payment" to "paying", "verify_ping" to "verifying",
     )
@@ -172,7 +172,7 @@ object GnosisProtocol {
     private val CARRYING = setOf("adjust_to_main", "connection_established")
 
     /**
-     * What holds a connect up (IPC v7 ConnectIssue: kind with its reason, and attempts in a row),
+     * What holds a connect up (IPC v9 ConnectIssue: kind with its reason, and attempts in a row),
      * said for people; null while it progresses. The core keeps retrying by itself. The issue's
      * `message` is the raw error, which the core already writes to its log, so it is not shown here.
      *
@@ -187,6 +187,7 @@ object GnosisProtocol {
         if (kind?.optString("type") == "tunnel_unverified" && (step == "paying" || o.optInt("attempts", 0) < UNVERIFIED_SHOWN_AT)) return null
         val reason = kind?.optJSONObject("reason")?.optString("type")
         val text = when (kind?.optString("type")) {
+            "peers_unavailable" -> "Can’t get the list of nodes right now."
             "exit_unreachable" -> "Can’t reach the exit right now."
             "payment_route_unavailable" -> "The exit doesn’t open the route to the payment service."
             "registration_failed" -> when (reason) {
@@ -224,15 +225,13 @@ object GnosisProtocol {
         }
         val pix = c.optJSONObject("pix")
         val stall = c.optJSONObject("stall")
-        fun long(o: JSONObject?, k: String) = o?.takeIf { it.has(k) && !it.isNull(k) }?.optLong(k)
         return Tunnel.Session(
             exitId = c.optString("destination"), sinceMs = c.optLong("since"),
             step = idx, steps = CONNECT_STEPS.size, stepName = name,
             issue = if (carrying) null else connectIssue(c.optJSONObject("issue"), stepType),
             pingMs = long(c, "tunnel_ping_rtt")?.toInt(),
-            chunkBytes = long(pix, "chunk_bytes"), bytesLeft = long(pix, "bytes_left"), bytesSpent = long(pix, "bytes_spent"),
-            bytesBought = long(pix, "bytes_bought"), cost = pix?.optString("cost")?.let { token(it) },
-            emptyInSec = long(pix, "empty_in")?.let { it / 1000 },
+            chunkBytes = long(pix, "chunk_bytes"), bytesLeft = long(pix, "bytes_left"),
+            bytesBought = long(pix, "bytes_bought"),
             payment = when (pix?.optJSONObject("phase")?.optString("type")) {
                 "free" -> Tunnel.Payment.FREE; "payment_pending" -> Tunnel.Payment.PENDING
                 "payment_failed" -> Tunnel.Payment.FAILED; "funded" -> Tunnel.Payment.FUNDED; else -> null
@@ -240,6 +239,14 @@ object GnosisProtocol {
             stalled = stall != null, awaitingPayment = stall != null && !stall.isNull("awaiting_payment_since") && stall.has("awaiting_payment_since"),
             reconnecting = type == "reconnecting",
         )
+    }
+
+    private fun long(o: JSONObject?, k: String) = o?.takeIf { it.has(k) && !it.isNull(k) }?.optLong(k)
+
+    /** [s] with the session's PIX counters, which the core reports in nerd_stats since IPC v8. */
+    fun withCounters(s: Tunnel.Session, nerdStats: String): Tunnel.Session {
+        val pix = statusData(nerdStats)?.optJSONObject("conn")?.optJSONObject("pix") ?: return s
+        return s.copy(bytesSpent = long(pix, "bytes_spent"), cost = str(pix, "cost")?.let { token(it) }, emptyInSec = long(pix, "empty_in")?.let { it / 1000 })
     }
 
     /** The start-up steps (run mode and warmup stage), for the progress bar. */

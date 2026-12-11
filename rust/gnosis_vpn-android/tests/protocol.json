@@ -1,5 +1,5 @@
 {
- "_comment": "Contract between the Kotlin app (GnosisProtocol) and the Rust core (WorkerCommand / Response). Checked by app unit tests and by the crate's tests against the real client types. Status samples are real replies from client v1.0.0, updated for v1.1.1 (pix_pool, pix_price_per_byte) and for IPC v5 at c768ccf1 (route_health walked_at and percent_of_best instead of walk; no funding_tool) (exit addresses are public). Updated for IPC v6 at gnosis_vpn-client e816fe16 (status mode and bootstrap_available; connecting step and issue). Updated for IPC v7 at gnosis_vpn-client 1eb6e6ec (connect issue message and typed reasons; Other is now internal).",
+ "_comment": "Contract between the Kotlin app (GnosisProtocol) and the Rust core (WorkerCommand / Response). Checked by app unit tests and by the crate's tests against the real client types. Status samples are real replies from client v1.0.0, updated for v1.1.1 (pix_pool, pix_price_per_byte) and for IPC v5 at c768ccf1 (route_health walked_at and percent_of_best instead of walk; no funding_tool) (exit addresses are public). Updated for IPC v6 at gnosis_vpn-client e816fe16 (status mode and bootstrap_available; connecting step and issue). Updated for IPC v7 at gnosis_vpn-client 1eb6e6ec (connect issue message and typed reasons; Other is now internal). Updated for IPC v9 at gnosis_vpn-client 82f159b6 (status: no probing, other_vpns; the PIX counters moved from the connection to nerd_stats).",
  "commands": {
   "status": "{\"type\":\"status\"}",
   "disconnect": "{\"type\":\"disconnect\"}",
@@ -118,25 +118,6 @@
    "probe": null,
    "pix_chunk_bytes": 660160512,
    "pix_price_per_byte": "9000000000",
-   "probing": {
-    "level": {
-     "type": "high"
-    },
-    "reason": {
-     "type": "not_ready",
-     "held_for": 202
-    },
-    "focus": [
-     "gvpn-fra-1-xp4e",
-     "gvpn-ger-1-j9os",
-     "gvpn-rs-1-0ax9",
-     "gvpn-por-1-sfiy",
-     "isambard-kingdom-brunel-r6ag",
-     "gvpn-lt-1-ynm1",
-     "bonnie-prince-charlie-cp8u",
-     "gvpn-kenya-1-tzm3"
-    ]
-   },
    "recent": [
     "gvpn-fra-1-xp4e",
     "gvpn-ger-1-j9os"
@@ -144,7 +125,8 @@
    "mode": {
     "type": "normal"
    },
-   "bootstrap_available": false
+   "bootstrap_available": false,
+   "other_vpns": []
   }
  },
  "status_preparing_safe": {
@@ -178,25 +160,6 @@
    "probe": null,
    "pix_chunk_bytes": 660160512,
    "pix_price_per_byte": "9000000000",
-   "probing": {
-    "level": {
-     "type": "high"
-    },
-    "reason": {
-     "type": "not_ready",
-     "held_for": 202
-    },
-    "focus": [
-     "gvpn-fra-1-xp4e",
-     "gvpn-ger-1-j9os",
-     "gvpn-rs-1-0ax9",
-     "gvpn-por-1-sfiy",
-     "isambard-kingdom-brunel-r6ag",
-     "gvpn-lt-1-ynm1",
-     "bonnie-prince-charlie-cp8u",
-     "gvpn-kenya-1-tzm3"
-    ]
-   },
    "recent": [
     "gvpn-fra-1-xp4e",
     "gvpn-ger-1-j9os"
@@ -204,7 +167,8 @@
    "mode": {
     "type": "normal"
    },
-   "bootstrap_available": false
+   "bootstrap_available": false,
+   "other_vpns": []
   }
  },
  "expected": {
@@ -247,25 +211,6 @@
    "probe": null,
    "pix_chunk_bytes": 660160512,
    "pix_price_per_byte": "9000000000",
-   "probing": {
-    "level": {
-     "type": "high"
-    },
-    "reason": {
-     "type": "not_ready",
-     "held_for": 202
-    },
-    "focus": [
-     "gvpn-fra-1-xp4e",
-     "gvpn-ger-1-j9os",
-     "gvpn-rs-1-0ax9",
-     "gvpn-por-1-sfiy",
-     "isambard-kingdom-brunel-r6ag",
-     "gvpn-lt-1-ynm1",
-     "bonnie-prince-charlie-cp8u",
-     "gvpn-kenya-1-tzm3"
-    ]
-   },
    "recent": [
     "gvpn-fra-1-xp4e",
     "gvpn-ger-1-j9os"
@@ -273,7 +218,8 @@
    "mode": {
     "type": "normal"
    },
-   "bootstrap_available": false
+   "bootstrap_available": false,
+   "other_vpns": []
   }
  },
  "status_connecting_paying": {
@@ -406,41 +352,15 @@
      "phase": {
       "type": "funded"
      },
-     "chunks_committed": 1,
-     "chunks_paid": 1,
-     "chunks_failed": 0,
      "chunk_bytes": 660160512,
      "bytes_bought": 660160512,
-     "cost": "5941444608000000000",
-     "bytes_spent": null,
-     "bytes_left": null,
-     "bytes_received": null,
-     "empty_in": null
+     "bytes_left": null
     }
    },
    "disconnecting": [],
    "probe": null,
    "pix_chunk_bytes": 660160512,
    "pix_price_per_byte": "9000000000",
-   "probing": {
-    "level": {
-     "type": "high"
-    },
-    "reason": {
-     "type": "not_ready",
-     "held_for": 202
-    },
-    "focus": [
-     "gvpn-fra-1-xp4e",
-     "gvpn-ger-1-j9os",
-     "gvpn-rs-1-0ax9",
-     "gvpn-por-1-sfiy",
-     "isambard-kingdom-brunel-r6ag",
-     "gvpn-lt-1-ynm1",
-     "bonnie-prince-charlie-cp8u",
-     "gvpn-kenya-1-tzm3"
-    ]
-   },
    "recent": [
     "gvpn-fra-1-xp4e",
     "gvpn-ger-1-j9os"
@@ -448,7 +368,8 @@
    "mode": {
     "type": "normal"
    },
-   "bootstrap_available": false
+   "bootstrap_available": false,
+   "other_vpns": []
   }
  },
  "bridge_errors": {
@@ -477,5 +398,75 @@
    "peer_ips": 2
   }
  },
- "_comment_status_connecting_paying": "IPC v6 Connecting while the core holds user traffic for the exit's payment confirmation (built from the client's types; checked by the crate's status_samples_are_responses)."
+ "_comment_status_connecting_paying": "IPC v6 Connecting while the core holds user traffic for the exit's payment confirmation (built from the client's types; checked by the crate's status_samples_are_responses).",
+ "_comment_nerd_stats_connected": "IPC v9 NerdStats::Connected: conn.pix has the session's PIX counters, conn.wg_stats WireGuard's (built from the client's types; checked by the crate's nerd_stats_sample_is_a_response).",
+ "nerd_stats_connected": {
+  "type": "nerd_stats",
+  "data": {
+   "type": "connected",
+   "tickets": {
+    "type": "waiting"
+   },
+   "strategies": null,
+   "probing": null,
+   "conn": {
+    "node_address": "0xf9f8a1C7aDBb89460F0249A9DC5A9327068EF072",
+    "destination": {
+     "id": "gvpn-ger-1-j9os",
+     "meta": {
+      "name": "GVPN-GER-1",
+      "description": null,
+      "other": {}
+     },
+     "geo": {
+      "country": "DE",
+      "source": {
+       "type": "announced_ip"
+      }
+     },
+     "address": "0xe5cE4ae09Ac49e74F3a4d649B93CF0e2CF1DE7bf",
+     "hops": 1,
+     "gnosis_vpn_server": "172.30.0.1:8000",
+     "wireguard_server": "172.30.0.1:51820",
+     "source": {
+      "type": "discovered"
+     },
+     "overrides": {
+      "configured_meta": {},
+      "configured_gnosis_vpn_server": null,
+      "configured_wireguard_server": null
+     }
+    },
+    "wg_pubkey": null,
+    "wg_server_pubkey": null,
+    "wg_ip": null,
+    "bridge_session": null,
+    "main_session": null,
+    "wg_stats": {
+     "current": {
+      "at": 1795000000000,
+      "tx_bytes": 500,
+      "rx_bytes": 9000,
+      "rtt_ms": null,
+      "time_since_last_handshake": null,
+      "estimated_loss": 0.0
+     },
+     "history": []
+    },
+    "bridge_surb": null,
+    "main_surb": null,
+    "surb_setpoint_applied": null,
+    "surb_setpoint_target": null,
+    "pix": {
+     "chunks_committed": 2,
+     "chunks_paid": 2,
+     "chunks_failed": 0,
+     "cost": "11882889216000000000",
+     "bytes_spent": 700000000,
+     "bytes_received": 690000000,
+     "empty_in": 1800000
+    }
+   }
+  }
+ }
 }

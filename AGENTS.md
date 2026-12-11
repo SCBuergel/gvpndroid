@@ -55,7 +55,7 @@ sync when behaviour it describes changes, but put implementation detail here.
 - **Test naming:** regression tests are named after their finding, for example
   `R2_4StartRetryTest.kt`, one file per finding.
 - **Contract tests:**
-  - `GnosisLiveDataTest` checks the parsers against client 1eb6e6ec's IPC v7 types;
+  - `GnosisLiveDataTest` checks the parsers against client 82f159b6's IPC v9 types;
   - `GnosisEngineTest` drives the engine over a fake tunnel;
   - `EngineTest` keeps the shared state machine on the UI prototype's rules.
 
@@ -216,9 +216,9 @@ adb logcat -s GnosisUi    # "screen F2 Auto: Current Best Location", "notify u4 
   - It makes `Core::start` shut the node down on every return, because in the app no process
     exit does that.
   - Its `Cargo.lock` adds the bridge crate's entry, and nothing else (`build-remote.sh` builds `--locked`).
-- **The client commit (since 0.0.7):** upstream gnosis/gnosis_vpn-client main `1eb6e6ec` (v1.3.2,
-  IPC v7), with no fork commits. It contains the fixes we drafted for payment stalls in their
-  merged form:
+- **The client commit (since 0.0.10):** upstream gnosis/gnosis_vpn-client main `82f159b6` (v1.4.1
+  plus its fixes up to 2026-12-11, IPC v9), with no fork commits. It contains the fixes we drafted for payment
+  stalls in their merged form:
   - **The relayer side-car (#1089):** each connect first opens a free session to the Curvy
     relayer through the same exit, and the PIX pool sends its relayer calls there (edgli
     `relayer_via`). Deposits are held until it is open. An exit that refuses the relayer as a
@@ -236,7 +236,19 @@ adb logcat -s GnosisUi    # "screen F2 Auto: Current Best Location", "notify u4 
     retransmission to `[connection.bridge] capabilities` in the config: in the lab it starved the
     exit's probe sessions of SURBs and stalled all of the exit's egress for 1 s at a time.
 
-  hopr-strategy has our note-lookup retry since 10.0.0 (hoprnet/hopr-strategy#170); the client is on 11.0.0.
+  hopr-strategy has our note-lookup retry since 10.0.0 (hoprnet/hopr-strategy#170); the client is on 12.0.0.
+
+  What the bump from `1eb6e6ec` changed for us:
+  - **The PIX counters moved** from the connection in `status` to `nerd_stats` (`conn.pix`): bytes
+    spent, cost and the time left. `GnosisProtocol.withCounters` merges them into the session.
+  - **The WireGuard session opens beside the registration (#1125)**, and a failed registration drops
+    it. So the patch holds the PIX deposit on Android until the registration is in
+    (`pix_deposits_held`); upstream also waits for the side-car, which Android has none of.
+  - **The gas refuel (#867) is off in the app.** Upstream sells wxHOPR from the Safe on CoW Protocol
+    when the node's xDAI is empty, only while connected, so that CoW doesn't see the user's address
+    next to the Safe. The app is excluded from its own VPN, so CoW would see it; the bridge sets
+    `refuel.enabled = false`.
+  - **The check for other VPNs (#1134)** is a stub on Android, which runs one VPN at a time.
 - **Bumping the client:**
   1. Regenerate the patch against the new commit.
   2. Update `CLIENT_REV`, and `CLIENT_REPO` if the commit is not on gnosis/gnosis_vpn-client.

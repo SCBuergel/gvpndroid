@@ -8,7 +8,7 @@ import org.junit.Test
 import java.io.File
 import java.util.Properties
 
-/** Bootstrap mode's settings, against the packaged config (gnosisvpn 1.3.1 has a [bootstrap] section). */
+/** Bootstrap mode's settings, against the packaged config (gnosisvpn 1.4.1 has a [bootstrap] section). */
 class BootstrapModeTest {
     private val toml = """
         version = 7
