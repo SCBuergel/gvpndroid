@@ -1,4 +1,9 @@
-# Sourced by app.sh and run.sh.
+# Sourced by app.sh, run.sh and down.sh.
+# deadline_script: the newest installed ephemeral-cloud-run plugin's deadline script (its folder is
+# named after the plugin's version, so an update moves it); nothing if there is none.
+deadline_script() {
+    ls -d "$HOME"/.claude/plugins/cache/sebs-ai-tools/ephemeral-cloud-run/*/scripts/deadline 2>/dev/null | sort -V | tail -1 || true
+}
 # token_file: the absolute path of the DigitalOcean token file ($DO_TOKEN_FILE, default
 # ~/do-api-token), so the deadline, which runs outside this environment, uses the same one.
 # The path only: the token itself never goes into a command line or a state file.

@@ -21,7 +21,7 @@ class R7_16DownAfterDeadlineTest {
         val repo = tmp.newFolder("repo"); val home = tmp.newFolder("home"); val bin = tmp.newFolder("bin")
         val log = File(tmp.root, "calls.log").apply { writeText("") }
         File(repo, "scripts/do-build").mkdirs()
-        File("../scripts/do-build/down.sh").copyTo(File(repo, "scripts/do-build/down.sh"))
+        for (s in listOf("down.sh", "lib.sh")) File("../scripts/do-build/$s").copyTo(File(repo, "scripts/do-build/$s"))
         val st = File(home, ".local/state/gvpndroid-do").apply { mkdirs() }
         File(st, "current").writeText("id=4242\nname=gvpndroid-build-1\n")
         File(bin, "python3").apply {

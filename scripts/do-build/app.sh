@@ -16,7 +16,8 @@ cd "$(dirname "$0")/../.."
 REPO=$(pwd)
 DO_TOKEN_FILE=$(token_file); export DO_TOKEN_FILE   # one token file for create, teardown and the deadline
 SIZE=${SIZE:-s-8vcpu-16gb}; REGION=${REGION:-fra1}; DEADLINE_S=${DEADLINE_S:-3600}
-DEADLINE=${DEADLINE:-$HOME/.claude/plugins/cache/sebs-ai-tools/ephemeral-cloud-run/0.1.1/scripts/deadline}
+DEADLINE=${DEADLINE:-$(deadline_script)}
+[ -f "$DEADLINE" ] || { echo "no deadline script found (the ephemeral-cloud-run plugin): not renting a droplet without one" >&2; exit 1; }
 TASKS=${*:-assembleDebug lintDebug testDebugUnitTest}
 ST=$HOME/.local/state/gvpndroid-do; mkdir -p "$ST"; chmod 700 "$ST"
 NAME=gvpndroid-app-$(date +%s)
