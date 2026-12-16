@@ -246,11 +246,13 @@ adb logcat -s GnosisUi    # "screen F2 Auto: Current Best Location", "notify u4 
     `GnosisProtocol.fullExit` says it. The core then forgets such a connect: a slot that frees later doesn't
     start it (upstream bug, 2026-12-15; a probe result moves a waiting connect only when the probe *becomes*
     ready). `StuckConnect` notices the ready exit and sends the connect again (R11-1).
-  - **A node may stay cut off after a bad network** (seen once, emulator, 2026-12-15: after 12 min of UDP
-    loss and reordering, 10 min of `exit_unreachable` on a clean network; a new process connected in 71 s;
-    not reproduced in 5 later rounds). `DeadCore` restarts the core after 3 min of `exit_unreachable`,
-    `registration_failed` or `peers_unavailable` while Android reports working internet, then waits 6, 12,
-    24 and 30 min (R11-2). The tun stays. These restarts don't count towards `CoreExit.MAX_RESTARTS`.
+  - **A node may stay cut off after a bad network** (seen once, emulator, 2026-12-16: after 12 min of UDP
+    loss and reordering, 10 min of `exit_unreachable` on a clean network; a new process connected in 71 s).
+    `DeadCore` watches for 3 min of `exit_unreachable`, `registration_failed` or `peers_unavailable` while
+    Android reports working internet. It then sends quick checks to the two best other exits: if one
+    answers, only the chosen exit is down and the core keeps its paid session; if none does within 45 s,
+    the core is restarted (R11-2), which costs a new chunk. Then it waits 6, 12, 24 and 30 min. The tun
+    stays, and these restarts neither count towards `CoreExit.MAX_RESTARTS` nor give up.
   - **The node runs on libp2p 0.57 (#1146)**, with new hoprnet, edgli and neptun revisions.
 
   What the bump from `1eb6e6ec` (0.0.9) changed for us:

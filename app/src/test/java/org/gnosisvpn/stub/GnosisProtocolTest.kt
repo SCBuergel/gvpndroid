@@ -19,6 +19,7 @@ class GnosisProtocolTest {
         assertEquals(commands.getString("status"), GnosisProtocol.STATUS)
         assertEquals(commands.getString("disconnect"), GnosisProtocol.DISCONNECT)
         assertEquals(JSONObject(commands.getString("connect")).toMap(), JSONObject(GnosisProtocol.connect("gvpn-ger-1-j9os")).toMap())
+        assertEquals(JSONObject(commands.getString("quick_probe")).toMap(), JSONObject(GnosisProtocol.quickProbe("gvpn-ger-1-j9os")).toMap())
     }
 
     /** An exit pinned in the config (lab exit) has no name: show its id, never the text "null". */

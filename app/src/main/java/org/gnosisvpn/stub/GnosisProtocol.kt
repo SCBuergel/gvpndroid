@@ -15,6 +15,9 @@ object GnosisProtocol {
     const val NERD_STATS = """{"type":"nerd_stats"}"""
     const val PROBING_BOOST = """{"type":"probing_boost"}"""
 
+    /** One short check of an exit, whose result is in its route_health.quick_probe; costs nothing. */
+    fun quickProbe(destinationId: String): String = JSONObject().put("type", "quick_probe").put("destination", destinationId).toString()
+
     fun connect(destinationId: String): String = JSONObject().put("type", "connect").put("destination", destinationId).toString()
 
     /**
@@ -276,6 +279,27 @@ object GnosisProtocol {
         val c = data.optJSONObject("connection") ?: return false
         return c.optString("type") in setOf("connecting", "reconnecting") &&
             c.optJSONObject("issue")?.optJSONObject("kind")?.optString("type") in setOf("exit_unreachable", "registration_failed", "peers_unavailable")
+    }
+
+    /** Every destination but the connection's, with its route_health. */
+    private fun others(data: JSONObject): List<Pair<String, JSONObject>> {
+        val current = data.optJSONObject("connection")?.optString("destination")
+        val arr = data.optJSONArray("destinations") ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it) }.mapNotNull { d ->
+            val id = d.optJSONObject("destination")?.optString("id")
+            val rh = d.optJSONObject("route_health")
+            if (id.isNullOrEmpty() || id == current || rh == null) null else id to rh
+        }
+    }
+
+    /** Up to [max] other exits with a route, the best first, to ask whether the node still works ([DeadCore]). */
+    fun otherExits(data: JSONObject, max: Int): List<String> = others(data)
+        .filter { (_, rh) -> rh.optJSONObject("state")?.optString("type") !in NO_ROUTE }
+        .sortedByDescending { (_, rh) -> rh.optInt("percent_of_best", 0) }.take(max).map { it.first }
+
+    /** Whether another exit answered a quick check since [sinceMs] (wall clock). */
+    fun otherExitAnswered(data: JSONObject, sinceMs: Long): Boolean = others(data).any { (_, rh) ->
+        rh.optJSONObject("quick_probe")?.let { it.optString("type") == "checked" && it.optLong("checked_at") >= sinceMs } == true
     }
 
     private fun long(o: JSONObject?, k: String) = o?.takeIf { it.has(k) && !it.isNull(k) }?.optLong(k)

@@ -353,11 +353,21 @@ class GnosisTunnel(private val context: Context) : Tunnel {
                         LogBuffer.log("gnosis: $id is ready but the core still waits: connect sent again -> $reply")
                     }
                 }
-                if (deadCore.check(connType == "connected", wantConnected && GnosisProtocol.exitUnreachable(data), hasInternet(), android.os.SystemClock.elapsedRealtime())) {
-                    LogBuffer.log("gnosis: the exit is unreachable although the phone has internet: restarting the core")
-                    // Its core_stopped runs onCoreExit, which starts a new core and connects it again.
-                    replacedGeneration = coreGeneration
-                    GnosisNative.stopCore()
+                when (deadCore.check(wantConnected, connType == "connected", GnosisProtocol.exitUnreachable(data), ::hasInternet,
+                    { asked -> GnosisProtocol.otherExitAnswered(data, asked) }, android.os.SystemClock.elapsedRealtime(), System.currentTimeMillis())) {
+                    DeadCore.Action.NONE -> {}
+                    DeadCore.Action.ASK -> {
+                        val ids = GnosisProtocol.otherExits(data, 2)
+                        LogBuffer.log("gnosis: the exit is unreachable although the phone has internet: checking other exits $ids")
+                        // Off this thread: the core may answer only when a check has finished.
+                        ids.forEach { id -> Thread { GnosisNative.command(GnosisProtocol.quickProbe(id)) }.start() }
+                    }
+                    DeadCore.Action.RESTART -> {
+                        LogBuffer.log("gnosis: no other exit answers either: restarting the core")
+                        // Its core_stopped runs onCoreExit, which starts a new core and connects it again.
+                        replacedGeneration = coreGeneration
+                        GnosisNative.stopCore()
+                    }
                 }
                 destinations = GnosisProtocol.destinations(data)
                 startup = GnosisProtocol.startup(data)
@@ -466,7 +476,8 @@ class GnosisTunnel(private val context: Context) : Tunnel {
 
     /**
      * The current core, [generation], exited ([error] from core_error, null for core_stopped).
-     * Our own stopCore and disconnect clear [wantConnected] first, so that exit only goes idle.
+     * Our own stopCore and disconnect clear [wantConnected] first, so that exit only goes idle; the
+     * watchdog's ([DeadCore]) keeps it, so a new core follows.
      * Otherwise the core quit by itself, e.g. after its final connection error or a Blokli move:
      * like gvpndows' root, start a new one and connect it to the same target, keeping the tun
      * (traffic stays blocked), a bounded number of times.
@@ -476,7 +487,8 @@ class GnosisTunnel(private val context: Context) : Tunnel {
         coreRunning = false
         status = null; session = null; counters = null
         val connecting = wantConnected && (state == Tunnel.State.CONNECTING || state == Tunnel.State.CONNECTED)
-        val decision = CoreExit.decide(connecting, coreRestarts)
+        val replaced = generation == replacedGeneration
+        val decision = CoreExit.decide(connecting, coreRestarts, replaced)
         LogBuffer.log("gnosis: core exited${error?.let { " with error: $it" } ?: ""} -> ${decision.name.lowercase()}")
         when (decision) {
             CoreExit.IDLE -> if (error != null) set(Tunnel.State.ERROR, error)
@@ -484,8 +496,7 @@ class GnosisTunnel(private val context: Context) : Tunnel {
                 if (wantConnected) giveUp(error ?: "The Gnosis VPN core stopped ${CoreExit.MAX_RESTARTS} times without a connection.")
             }
             CoreExit.RESTART -> {
-                // A core the watchdog replaced did not fail by itself; DeadCore paces those.
-                if (generation != replacedGeneration) coreRestarts++
+                coreRestarts = CoreExit.countAfter(coreRestarts, replaced)
                 if (state == Tunnel.State.CONNECTED) set(Tunnel.State.CONNECTING, "core stopped, restarting it")
                 // Behind a running connect loop, which ends now that coreRunning is false.
                 worker.execute {

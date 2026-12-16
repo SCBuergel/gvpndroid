@@ -2,7 +2,7 @@ package org.gnosisvpn.stub
 
 /**
  * What GnosisTunnel does when its current core exits by itself (core_stopped or core_error not
- * caused by our stopCore). Upstream's core returns after a final connection error or when Blokli
+ * caused by our stopCore), or that [DeadCore] had stopped to replace it. Upstream's core returns after a final connection error or when Blokli
  * moved, expecting its root process to start a new one; on Android nothing else does.
  */
 internal enum class CoreExit {
@@ -17,11 +17,18 @@ internal enum class CoreExit {
         /** Restarts in a row without a connection before giving up. */
         const val MAX_RESTARTS = 3
 
-        /** [connecting]: the user wants the VPN and the tunnel is connecting or connected. */
-        fun decide(connecting: Boolean, restartsSinceConnected: Int): CoreExit = when {
+        /**
+         * [connecting]: the user wants the VPN and the tunnel is connecting or connected. [replaced]: the
+         * watchdog stopped this core for a new one; that never gives up (which would close the tun).
+         */
+        fun decide(connecting: Boolean, restartsSinceConnected: Int, replaced: Boolean = false): CoreExit = when {
             !connecting -> IDLE
+            replaced -> RESTART
             restartsSinceConnected < MAX_RESTARTS -> RESTART
             else -> GIVE_UP
         }
+
+        /** The restart count after a RESTART: a [replaced] core did not fail by itself. */
+        fun countAfter(restartsSinceConnected: Int, replaced: Boolean) = if (replaced) restartsSinceConnected else restartsSinceConnected + 1
     }
 }

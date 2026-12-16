@@ -6,7 +6,8 @@
   "connect": "{\"type\":\"connect\",\"destination\":\"gvpn-ger-1-j9os\"}",
   "balance": "{\"type\":\"balance\"}",
   "nerd_stats": "{\"type\":\"nerd_stats\"}",
-  "probing_boost": "{\"type\":\"probing_boost\"}"
+  "probing_boost": "{\"type\":\"probing_boost\"}",
+  "quick_probe": "{\"type\":\"quick_probe\",\"destination\":\"gvpn-ger-1-j9os\"}"
  },
  "status_running": {
   "type": "status",
