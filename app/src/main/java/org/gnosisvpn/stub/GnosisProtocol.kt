@@ -250,10 +250,32 @@ object GnosisProtocol {
     /** The core waits in "checking the exit", without an issue, while the exit has no free slot (IPC v10). */
     private fun fullExit(data: JSONObject, id: String, step: String?): String? {
         if (step != "checking_exit") return null
+        return if (healthPhase(data, id) == "full") "This exit is full. Waiting for a free slot; you can also pick another exit." else null
+    }
+
+    /** The route-health phase of destination [id] in a status `data` object. */
+    private fun healthPhase(data: JSONObject, id: String): String? {
         val arr = data.optJSONArray("destinations") ?: return null
         val d = (0 until arr.length()).map { arr.getJSONObject(it) }.firstOrNull { it.optJSONObject("destination")?.optString("id") == id }
-        val state = d?.optJSONObject("route_health")?.optJSONObject("state")?.optString("type")
-        return if (state == "full") "This exit is full. Waiting for a free slot; you can also pick another exit." else null
+        return d?.optJSONObject("route_health")?.optJSONObject("state")?.optString("type")
+    }
+
+    /**
+     * The core still checks the exit of a connect although that exit is ready, and reports no issue
+     * ([StuckConnect]). Not while reconnecting: a connect sent then drops the paid session the core resumes,
+     * and a resuming core goes on over a full exit, so it is not stuck this way.
+     */
+    fun waitsOnReadyExit(data: JSONObject): Boolean {
+        val c = data.optJSONObject("connection") ?: return false
+        return c.optString("type") == "connecting" && c.optJSONObject("step")?.optString("type") == "checking_exit" && c.optJSONObject("issue") == null &&
+            healthPhase(data, c.optString("destination")) == "ready"
+    }
+
+    /** The core can't reach the exit at all and keeps retrying, as opposed to a full exit or a payment ([DeadCore]). */
+    fun exitUnreachable(data: JSONObject): Boolean {
+        val c = data.optJSONObject("connection") ?: return false
+        return c.optString("type") in setOf("connecting", "reconnecting") &&
+            c.optJSONObject("issue")?.optJSONObject("kind")?.optString("type") in setOf("exit_unreachable", "registration_failed", "peers_unavailable")
     }
 
     private fun long(o: JSONObject?, k: String) = o?.takeIf { it.has(k) && !it.isNull(k) }?.optLong(k)

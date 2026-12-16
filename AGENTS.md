@@ -89,7 +89,7 @@ The UI never needs to know which backend it talks to.
     switches, so no traffic leaves outside the VPN.
   - `shutdown` stops the core.
   - The helper classes `ConnectIntent`, `TunnelSequence`, `TunSlot`, `StartRetry`, `CoreExit`,
-    `TunFailure` and `TunnelCommand` hold its ordering rules. These rules cover connect during
+    `StuckConnect`, `DeadCore`, `TunFailure` and `TunnelCommand` hold its ordering rules. These rules cover connect during
     a disconnect, a switch racing a disconnect, refusing a tun request after a stop, and
     bounded core restarts. Change them together with their R*-tests.
 - **`GnosisProtocol.kt`: the JSON contract with the core** (commands, status parsing). It is
@@ -243,7 +243,14 @@ adb logcat -s GnosisUi    # "screen F2 Auto: Current Best Location", "notify u4 
     and answers `waiting_to_connect`; meanwhile the connection is `connecting` in step `checking_exit`.
     The app sends no probe command. An exit's route health is one phase (`not_allowed` to `ready`); only
     `not_allowed` and `incompatible` refuse a connect. A full exit is waited for without an issue, so
-    `GnosisProtocol.fullExit` says it.
+    `GnosisProtocol.fullExit` says it. The core then forgets such a connect: a slot that frees later doesn't
+    start it (upstream bug, 2026-12-15; a probe result moves a waiting connect only when the probe *becomes*
+    ready). `StuckConnect` notices the ready exit and sends the connect again (R11-1).
+  - **A node may stay cut off after a bad network** (seen once, emulator, 2026-12-15: after 12 min of UDP
+    loss and reordering, 10 min of `exit_unreachable` on a clean network; a new process connected in 71 s;
+    not reproduced in 5 later rounds). `DeadCore` restarts the core after 3 min of `exit_unreachable`,
+    `registration_failed` or `peers_unavailable` while Android reports working internet, then waits 6, 12,
+    24 and 30 min (R11-2). The tun stays. These restarts don't count towards `CoreExit.MAX_RESTARTS`.
   - **The node runs on libp2p 0.57 (#1146)**, with new hoprnet, edgli and neptun revisions.
 
   What the bump from `1eb6e6ec` (0.0.9) changed for us:
@@ -395,6 +402,21 @@ Details:
   - Each `uiautomator dump` costs about 100 file descriptors.
   - On host kernel 6.18, `system_server` leaks Unix-socket fds minutes after boot and then
     restarts about every 2 min. Run e2e tests right after a fresh start.
+
+### Load and stability results (0.0.11, 2026-12-15/16)
+
+Android 14 emulators on DigitalOcean with a Linux 1.4.2 client as the control:
+- **The exits cap each client at 10 Mbit/s** (`GVPN_PEER_RATE_KBIT` in gnosis_vpn-exit_os). The app
+  reaches it for 30 min without a reconnect, so a test reading of about 10 Mbit/s is the ceiling.
+- **An idle connected tunnel moves about 2 GB/h on the wire** and uses 0.46 GB/h of the paid chunk
+  (the exit's fill); 10 Mbit/s of download costs about 43 Mbit/s on the wire. Linux is the same.
+- **Light traffic suffers most from a bad relay:** the node benches it for 30 s at a time, and a lost
+  packet holds back what follows for 3 s (hoprnet `max_frame_timeout`; 256 later frames end it
+  sooner, so a busy tunnel hides it). A ping staircase down from 3.1 s is this, not the app.
+- **CPU:** about 2 cores at 10 Mbit/s on the emulator, mostly per-packet public-key crypto. Fat LTO
+  saves about 10 percent.
+- **Test traps:** speed-test hosts answer 429 to a shared exit address; the tun may be `tun1`; a fetch
+  between disconnect and connect goes around the VPN, so check `ip route get` first.
 
 ## Debug log relay
 

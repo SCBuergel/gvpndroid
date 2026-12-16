@@ -206,6 +206,20 @@ class GnosisTunnel(private val context: Context) : Tunnel {
     /** The generation [stopIdle] stopped, whose exit event onCoreExit must not handle. */
     @Volatile private var stoppedGeneration = -1L
 
+    /** The generation [DeadCore] had replaced. */
+    @Volatile private var replacedGeneration = -1L
+
+    /** Whether a network other than our VPN has working internet, as Android last checked it. */
+    private fun hasInternet(): Boolean {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        @Suppress("DEPRECATION") return cm.allNetworks.any { n ->
+            cm.getNetworkCapabilities(n)?.let {
+                it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                    it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            } == true
+        }
+    }
+
     override fun shutdown() {
         wantConnected = false
         startRetry.wake()
@@ -297,6 +311,8 @@ class GnosisTunnel(private val context: Context) : Tunnel {
 
     /** Polls the core's status: locations, funding needs, run-mode and connection changes. */
     private fun statusLoop() {
+        val stuckConnect = StuckConnect()
+        val deadCore = DeadCore()
         var lastRun = ""
         var lastConn = ""
         var lastConnType = ""
@@ -329,6 +345,20 @@ class GnosisTunnel(private val context: Context) : Tunnel {
                 if (GnosisProtocol.coreGaveUp(wantConnected, connectLoop, lastConnType, connType, coreTarget))
                     worker.execute { giveUp(target?.let { find(it) }?.health?.why ?: "The exit did not answer the connection attempt.") }
                 lastConnType = connType
+                if (stuckConnect.check(wantConnected && !connectLoop && GnosisProtocol.waitsOnReadyExit(data), android.os.SystemClock.elapsedRealtime())) {
+                    val id = connObj!!.optString("destination")
+                    worker.execute {
+                        if (!wantConnected) return@execute   // disconnected meanwhile
+                        val reply = GnosisProtocol.statusData(GnosisNative.command(GnosisProtocol.connect(id)))?.optString("type")
+                        LogBuffer.log("gnosis: $id is ready but the core still waits: connect sent again -> $reply")
+                    }
+                }
+                if (deadCore.check(connType == "connected", wantConnected && GnosisProtocol.exitUnreachable(data), hasInternet(), android.os.SystemClock.elapsedRealtime())) {
+                    LogBuffer.log("gnosis: the exit is unreachable although the phone has internet: restarting the core")
+                    // Its core_stopped runs onCoreExit, which starts a new core and connects it again.
+                    replacedGeneration = coreGeneration
+                    GnosisNative.stopCore()
+                }
                 destinations = GnosisProtocol.destinations(data)
                 startup = GnosisProtocol.startup(data)
                 failure = GnosisProtocol.failure(data)
@@ -454,7 +484,8 @@ class GnosisTunnel(private val context: Context) : Tunnel {
                 if (wantConnected) giveUp(error ?: "The Gnosis VPN core stopped ${CoreExit.MAX_RESTARTS} times without a connection.")
             }
             CoreExit.RESTART -> {
-                coreRestarts++
+                // A core the watchdog replaced did not fail by itself; DeadCore paces those.
+                if (generation != replacedGeneration) coreRestarts++
                 if (state == Tunnel.State.CONNECTED) set(Tunnel.State.CONNECTING, "core stopped, restarting it")
                 // Behind a running connect loop, which ends now that coreRunning is false.
                 worker.execute {
