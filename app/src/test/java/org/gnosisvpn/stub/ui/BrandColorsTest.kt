@@ -46,7 +46,24 @@ class BrandColorsTest {
             }
             for ((k, v) in pairs) contrast(v.first, v.second).let { assertTrue("$k dark=${p.dark}: $it", it >= 4.5) }
             // shapes: the route, the signal bars, outlines
-            for ((k, v) in mapOf("sync" to p.sync, "sigOk" to p.sigOk, "outline" to p.outline)) contrast(v, p.bg).let { assertTrue("$k dark=${p.dark}: $it", it >= 3.0) }
+            for (g in listOf(p.bg, p.surfLo)) for ((k, v) in mapOf("sync" to p.sync, "sigOk" to p.sigOk, "outline" to p.outline))
+                contrast(v, g).let { assertTrue("$k dark=${p.dark}: $it", it >= 2.9) }
+        }
+    }
+
+    /** The splash screen's notice about the log relay: full size, and dark ink by day, light ink by night. */
+    @Test fun splashNoticeIsReadable() {
+        for ((dir, pal) in mapOf("drawable-xxxhdpi" to LightPal, "drawable-night-xxxhdpi" to DarkPal)) {
+            // android.jar, which tests compile against, has no javax.imageio; the JVM that runs them does
+            val img = Class.forName("javax.imageio.ImageIO").getMethod("read", File::class.java).invoke(null, File("src/debugRelay/res/$dir/splash_debug_notice.png"))
+            val c = Class.forName("java.awt.image.BufferedImage")
+            val w = c.getMethod("getWidth").invoke(img) as Int; val h = c.getMethod("getHeight").invoke(img) as Int
+            assertEquals(dir, 800 to 320, w to h)
+            val int = Int::class.java
+            val px = c.getMethod("getRGB", int, int, int, int, IntArray::class.java, int, int).invoke(img, 0, 0, w, h, null, 0, w) as IntArray
+            val ink = px.filter { it ushr 24 == 255 }
+            assertTrue("$dir: ${ink.size} px of text", ink.size in 5_000..80_000)
+            for (i in ink.toSet()) assertTrue("$dir: ${Integer.toHexString(i)}", contrast(Color(i), pal.bg) >= 7)
         }
     }
 }

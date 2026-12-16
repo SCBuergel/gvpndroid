@@ -49,7 +49,7 @@ sync when behaviour it describes changes, but put implementation detail here.
   - the R7_* script tests.
 
   `rust/gnosis_vpn-android/tests/protocol.json`, the patch and `scripts/` are declared as test
-  inputs in `app/build.gradle.kts`. A test that reads a file outside `app/` must declare it
+  inputs in `app/build.gradle.kts`. So are `app/src/main` and `app/src/debugRelay`. A test that reads any other file must declare it
   there, or Gradle reports the tests up to date and skips them (`R7_12TestInputsTest` checks
   this).
 - **Test naming:** regression tests are named after their finding, for example

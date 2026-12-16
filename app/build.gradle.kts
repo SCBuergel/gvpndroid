@@ -65,13 +65,15 @@ android {
     testOptions {
         // The WireGuard config parser reads Build.VERSION; let android.jar stubs return defaults.
         unitTests.isReturnDefaultValues = true
-        // Files outside app/ that tests run or read (R7_12TestInputsTest checks the list): a change
+        // Files that tests run or read as files (R7_12TestInputsTest checks the list): a change
         // to one alone reruns the tests. Python's __pycache__ is no input (the tests write it).
         unitTests.all {
             it.inputs.files(fileTree("../scripts") { exclude("**/__pycache__/**") }).withPropertyName("scripts")
             it.inputs.file("../rust/gnosis_vpn-android/tests/protocol.json")
             it.inputs.file("../rust/patches/0001-android-target.patch")
             it.inputs.file("../.github/workflows/release.yml")
+            it.inputs.dir("src/main").withPropertyName("mainFiles")
+            it.inputs.dir("src/debugRelay").withPropertyName("debugRelayFiles")
         }
     }
 

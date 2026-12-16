@@ -157,7 +157,7 @@ fun Btn(
         val fgNow = if (enabled) (content ?: fg) else p.on.copy(alpha = 0.38f)
         Text(buildAnnotatedString {
             append(label)
-            if (suffix != null) withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = fgNow.copy(alpha = fgNow.alpha * 0.75f))) { append(" · $suffix") }
+            if (suffix != null) withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = if (kind == BK.GO) fgNow else fgNow.copy(alpha = fgNow.alpha * 0.75f))) { append(" · $suffix") }
         }, fontSize = fs, fontWeight = if (kind == BK.PROTO || kind == BK.MORE) FontWeight.Medium else FontWeight.SemiBold, fontFamily = Inter,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         if (trail != null) { Spacer(Modifier.width(8.dp)); Ms(trail, size = isz) }

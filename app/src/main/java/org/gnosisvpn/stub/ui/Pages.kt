@@ -112,7 +112,7 @@ private fun PickRows(eng: Engine, act: Act) {
                     }
                 }
                 Column(Modifier.padding(end = 8.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (eng.mode == "auto" && (eng.isOn() || eng.conn == Conn.IDLE) && b != null && b.id == eng.loc) Pill(if (eng.isOn()) "On" else "Selected", PK.ON, "check")
+                    if (eng.mode == "auto" && (eng.isOn() || eng.conn == Conn.IDLE) && b != null && b.id == eng.loc) Pill(if (eng.isOn()) "On" else "Selected", if (eng.isOn()) PK.ON else PK.SEL, "check")
                     else { Btn(BK.TONAL, if (eng.isOn()) "Switch" else "Connect", { act.go("auto") }, size = BS.SM); if (eng.metered) Price("${eng.chunkTxt()}") }
                 }
             }
@@ -169,7 +169,7 @@ private fun ExitRow(eng: Engine, act: Act, x: Exit, on: Boolean, b: Exit?, divid
                 when {
                     x.offline -> Pill("Offline", PK.BAD)
                     x.full -> Pill("Full", PK.BAD)
-                    cur && on -> Pill(if (eng.conn == Conn.PAUSED) "Paused" else "Connected", PK.ON)
+                    cur && on -> if (eng.conn == Conn.PAUSED) Pill("Paused", PK.BAD) else Pill("Connected", PK.ON)
                     else -> { Btn(BK.TONAL, if (on) "Switch" else "Connect", { act.go("pick2", "id" to x.id) }, size = BS.SM); if (eng.metered) Price(if (a > 0) "${a.roundToInt()} MB left" else if (eng.free && !on) "free" else "${eng.chunkTxt()}") }
                 }
             }
