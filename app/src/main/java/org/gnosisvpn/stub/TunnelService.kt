@@ -86,7 +86,7 @@ class TunnelService : Service() {
             val open = PendingIntent.getActivity(ctx, 0,
                 Intent(ctx, org.gnosisvpn.stub.ui.UiActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
             val b = Notification.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.drawable.ic_vpn_key)
+                .setSmallIcon(R.drawable.ic_owl).setColor(ctx.getColor(R.color.brand_pink))
                 .setContentTitle(note?.title ?: if (state == Tunnel.State.CONNECTED) "Connected" else "Gnosis VPN")
                 .setContentText(note?.body ?: "Connecting…")
                 .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_SERVICE)

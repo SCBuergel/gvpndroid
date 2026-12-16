@@ -58,7 +58,7 @@ object Notifier {
     fun post(ctx: Context, n: Note) {
         Log.i(TAG, "notify ${n.rule} ${n.title}: ${n.body}")
         val b = Notification.Builder(ctx, ALERTS)
-            .setSmallIcon(R.drawable.ic_vpn_key).setContentTitle(n.title).setContentText(n.body)
+            .setSmallIcon(R.drawable.ic_owl).setColor(ctx.getColor(R.color.brand_pink)).setContentTitle(n.title).setContentText(n.body)
             .setStyle(Notification.BigTextStyle().bigText(n.body))
             .setContentIntent(openApp(ctx)).setAutoCancel(true).setCategory(Notification.CATEGORY_STATUS)
             .setDeleteIntent(broadcast(ctx, n.id, "gone", idOf(n.id) + 1))

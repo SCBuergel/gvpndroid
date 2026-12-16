@@ -164,7 +164,11 @@ top of the real core.
     and Lockdown is shown as Android reports it.
 - **`Moments.kt`:** the main screen's messages, the screen codes and the ongoing notification.
 - **`Home.kt`, `Pages.kt`, `Sheets.kt`:** the screens. **`Graphics.kt`:** the animations.
-- **`Theme.kt`:** the light and dark color roles and the type. The fonts in `res/font` are
+- **`Theme.kt`:** the light and dark color roles and the type. The colors are the brand's, the launcher
+  icon's navy #1A1751 and pink #FF4288 (owner decision 2026-12-16): pink for the one main action, the route
+  and the traffic, with navy on it; navy (light) or lavender (dark) for the other buttons; green only for
+  "connected" and "good". `BrandColorsTest` checks the contrasts. The owl in `ic_launcher_fg.xml` and
+  `ic_owl.xml` (notifications, Quick Settings tile) is the logo's path, `LogoPaths.P2`. The fonts in `res/font` are
   Inter, JetBrains Mono and Doto from google/fonts, under the SIL OFL 1.1.
 - **`Platform.kt`:** notifications with actions (balance low or empty, payment received,
   internet pauses soon, exit went offline), the Quick Settings tile, and the debug-only adb

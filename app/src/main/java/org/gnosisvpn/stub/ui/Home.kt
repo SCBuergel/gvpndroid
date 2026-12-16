@@ -162,9 +162,9 @@ fun StatusDot(conn: Conn) {
     val p = LocalPal.current
     val blink = conn == Conn.CONNECTING || conn == Conn.RECONNECTING
     val a = if (blink) rememberInfiniteTransition(label = "dot").animateFloat(1f, .3f, infiniteRepeatable(tween(500), RepeatMode.Reverse), label = "dot").value else 1f
-    val col = when (conn) { Conn.CONNECTED, Conn.CONNECTING -> p.sync; Conn.RECONNECTING -> p.warn; Conn.PAUSED -> p.err; Conn.IDLE -> p.outline }
+    val col = when (conn) { Conn.CONNECTED -> p.sigOk; Conn.CONNECTING -> p.sync; Conn.RECONNECTING -> p.warn; Conn.PAUSED -> p.err; Conn.IDLE -> p.outline }
     Box(contentAlignment = Alignment.Center) {
-        if (conn == Conn.CONNECTED) Box(Modifier.size(18.dp).background(p.syncLine, CircleShape))
+        if (conn == Conn.CONNECTED) Box(Modifier.size(18.dp).background(p.sigOk.copy(alpha = .24f), CircleShape))
         Box(Modifier.size(10.dp).alpha(a).background(col, CircleShape))
     }
 }
@@ -173,7 +173,7 @@ fun StatusDot(conn: Conn) {
 fun BalanceChip(eng: Engine, act: Act) {
     val p = LocalPal.current
     val b = eng.balance; val n = (b / eng.chunk).toInt(); val f = (b / (eng.chunk * 8)).coerceIn(0.0, 1.0).toFloat()
-    val col = if (n <= 0) p.err else if (n <= 1) p.warn else p.sync
+    val col = if (n <= 0) p.err else if (n <= 1) p.warn else p.primary
     val txt = eng.balanceText()
     Tip("Balance $txt") {
         Column(
@@ -412,7 +412,7 @@ private fun DataLeft(eng: Engine, act: Act) {
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(leftText(mb(a) + " left", tl?.let { " · $it" }), style = T.tm.copy(fontSize = 17.sp), color = if (low) p.warn else p.on, textAlign = TextAlign.Center)
-        Lin((a / eng.chunk).toFloat().coerceIn(0f, 1f), Modifier.width(200.dp), if (low) p.warn else p.sync, 6.dp)
+        Lin((a / eng.chunk).toFloat().coerceIn(0f, 1f), Modifier.width(200.dp), if (low) p.warn else p.primary, 6.dp)
         if (eng.autoRenewFixed && !eng.short()) Text("Renews from your balance", style = T.bs, color = p.onV)
     }
 }
@@ -432,7 +432,7 @@ fun Usage(eng: Engine, cap: String, act: Act) {
             Text(cap, style = T.lbl, color = p.onV)
             Text(mb(a), style = T.mono.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), color = p.on)
         }
-        Lin((a / eng.chunk).toFloat(), color = if (a <= LOW) p.warn else p.sync, h = 8.dp)
+        Lin((a / eng.chunk).toFloat(), color = if (a <= LOW) p.warn else p.primary, h = 8.dp)
         val tl = if (a > 0) "Time remaining: " + (if (eng.isOn() && eng.sessionRows() == null) dur(minOf(eng.minsLeft(), maxOf(0, ((10800 - eng.connSec) / 60).roundToInt()))) else eng.timeLeft() ?: "—") else "—"
         Row(
             Modifier.height(32.dp).clip(RoundedCornerShape(8.dp)).clickable { act.go("ui:session") }.padding(horizontal = 8.dp),

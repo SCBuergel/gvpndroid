@@ -124,7 +124,8 @@ fun Btn(
         BK.FILLED -> p.primary to p.onPrimary
         BK.TONAL -> p.sc to p.onSc
         BK.OUTLINED, BK.TEXT -> Color.Transparent to p.primaryT
-        BK.GO, BK.DONE -> p.pc to p.onPc
+        BK.GO -> p.pc to p.onPc
+        BK.DONE -> p.okc to p.onOkc
         BK.STOP -> p.ec to p.onEc
         BK.PROTO -> Color.Transparent to p.onV
         BK.MORE -> Color.Transparent to p.on
@@ -197,7 +198,7 @@ enum class PK { PLAIN, SEL, ON, BAD, PROTO }
 fun Pill(text: String, kind: PK = PK.PLAIN, icon: String? = null) {
     val p = LocalPal.current
     val (bg, fg) = when (kind) {
-        PK.PLAIN -> p.surfHi to p.onV; PK.SEL -> p.sc to p.onSc; PK.ON -> p.pc to p.onPc; PK.BAD -> p.ec to p.onEc; PK.PROTO -> Color.Transparent to p.onV
+        PK.PLAIN -> p.surfHi to p.onV; PK.SEL -> p.sc to p.onSc; PK.ON -> p.okc to p.onOkc; PK.BAD -> p.ec to p.onEc; PK.PROTO -> Color.Transparent to p.onV
     }
     Row(
         Modifier.height(24.dp).clip(RoundedCornerShape(12.dp)).background(bg)
@@ -395,7 +396,7 @@ fun Sw(on: Boolean, onChange: () -> Unit, enabled: Boolean = true) {
     val p = LocalPal.current
     Switch(
         checked = on, onCheckedChange = { onChange() }, enabled = enabled,
-        thumbContent = if (on) ({ Ms("check", size = 16.dp, tint = p.onPc) }) else null,
+        thumbContent = if (on) ({ Ms("check", size = 16.dp, tint = p.primary) }) else null,
         colors = SwitchDefaults.colors(
             checkedTrackColor = p.primary, checkedThumbColor = p.onPrimary, uncheckedTrackColor = p.surfTop,
             uncheckedThumbColor = p.outline, uncheckedBorderColor = p.outline,

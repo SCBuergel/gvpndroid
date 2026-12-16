@@ -136,7 +136,7 @@ class UiActivity : ComponentActivity(), UiFront {
     override fun requestTile() {
         if (Build.VERSION.SDK_INT >= 33) {
             getSystemService(StatusBarManager::class.java).requestAddTileService(
-                GnosisTileService.component(this), "Gnosis VPN", Icon.createWithResource(this, R.drawable.ic_vpn_key), mainExecutor,
+                GnosisTileService.component(this), "Gnosis VPN", Icon.createWithResource(this, R.drawable.ic_owl), mainExecutor,
             ) { result ->
                 if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED || result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) App.instance.engine.act("qsAdd")
                 else if (result < 0) App.instance.ui.showSnack("Couldn’t add the tile here. Edit Quick Settings to add it.")

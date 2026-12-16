@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import org.gnosisvpn.stub.R
 
-/** The prototype's color roles (~/mobile-UI tools/build.py), light and dark. */
+/** The color roles, light and dark: the prototype's roles (~/mobile-UI tools/build.py) with the brand's colors. */
 data class Pal(
     val dark: Boolean,
     val bg: Color, val surfLo: Color, val surf: Color, val surfHi: Color, val surfTop: Color,
@@ -40,44 +40,45 @@ data class Pal(
     fun signal(t: Tone?) = when (t) { Tone.OK -> sigOk; Tone.WARN -> warn; Tone.BAD -> err; else -> track }
 }
 
-private fun c(hex: String): Color {
-    if (hex.startsWith("rgba")) {
-        val p = hex.substringAfter("(").substringBefore(")").split(",").map { it.trim() }
-        return Color(p[0].toInt(), p[1].toInt(), p[2].toInt(), (p[3].toFloat() * 255).toInt())
-    }
-    return Color(android.graphics.Color.parseColor(hex))
-}
+private fun c(hex: String) = Color(0xFF000000 or hex.drop(1).toLong(16))
 
+/*
+ * The brand's colors (Gnosis VPN design tokens, owner decision 2026-12-16), the same as the launcher icon's:
+ * navy #1A1751 and its ink steps for grounds, text and buttons; pink #FF4288 for the one main action (pc), the route and
+ * the traffic (sync), always with navy on it. Green only says "connected" or "good", so pink never has to mean a state
+ * next to the red of errors. The light green and red are a shade darker than the tokens, to stay readable on the cards.
+ * BrandColorsTest checks the contrasts.
+ */
 val LightPal = Pal(
     false,
-    bg = c("#f8f8fb"), surfLo = c("#f1f1f5"), surf = c("#ebebf0"), surfHi = c("#e5e5eb"), surfTop = c("#dfdfe6"),
-    on = c("#1a1b20"), onV = c("#4a4a55"), outline = c("#787782"), outlineV = c("#cbcad4"),
-    primary = c("#3f6900"), primaryT = c("#3f6900"), onPrimary = c("#ffffff"), pc = c("#c3ee84"), onPc = c("#112000"),
-    sc = c("#e3e0f7"), onSc = c("#1c1a33"), scIc = c("#5a49d6"),
-    err = c("#ba1a1a"), ec = c("#ffdad6"), onEc = c("#410002"),
-    warn = c("#8a5100"), wc = c("#ffe2bf"), onWc = c("#2b1700"),
-    okT = c("#2f6b00"), okc = c("#d9f2c4"), onOkc = c("#0e2100"),
-    lav = c("#5a49d6"), lavc = c("#e6e1ff"), onLavc = c("#1a0f5c"),
-    inv = c("#2f3036"), onInv = c("#f1f0f7"), scrim = c("rgba(10,10,20,.36)"),
-    sync = c("#6f9f08"), syncHi = c("#4f7a00"), syncLine = c("rgba(111,159,8,.24)"), syncNode = c("rgba(111,159,8,.5)"),
-    sigOk = c("#6f9f08"), track = c("#dedde6"),
-    sysBg = c("#f3f1f8"), sysCard = c("#ffffff"),
+    bg = c("#ffffff"), surfLo = c("#f2f1ff"), surf = c("#eceaff"), surfHi = c("#e6e4ff"), surfTop = c("#dcdaf4"),
+    on = c("#1a1751"), onV = c("#494c7e"), outline = c("#8082ab"), outlineV = c("#d2d0e9"),
+    primary = c("#1a1751"), primaryT = c("#1a1751"), onPrimary = c("#ffffff"), pc = c("#ff4288"), onPc = c("#1a1751"),
+    sc = c("#d2d0e9"), onSc = c("#1a1751"), scIc = c("#494c7e"),
+    err = c("#b52f18"), ec = c("#ffdad2"), onEc = c("#5c1206"),
+    warn = c("#8a5a00"), wc = c("#ffe9c2"), onWc = c("#3a2500"),
+    okT = c("#136f43"), okc = c("#d3f3e1"), onOkc = c("#063d22"),
+    lav = c("#494c7e"), lavc = c("#e2e1fd"), onLavc = c("#1a1751"),
+    inv = c("#1a1751"), onInv = c("#ffffff"), scrim = c("#07052c").copy(alpha = .4f),
+    sync = c("#ff4288"), syncHi = c("#a32a61"), syncLine = c("#ff4288").copy(alpha = .24f), syncNode = c("#ff4288").copy(alpha = .5f),
+    sigOk = c("#136f43"), track = c("#d2d0e9"),
+    sysBg = c("#f2f1ff"), sysCard = c("#ffffff"),
 )
 
 val DarkPal = Pal(
     true,
-    bg = c("#121318"), surfLo = c("#1a1b21"), surf = c("#1f2026"), surfHi = c("#292a31"), surfTop = c("#34353c"),
-    on = c("#e4e2ec"), onV = c("#c5c3d0"), outline = c("#8f8e99"), outlineV = c("#3f3f48"),
-    primary = c("#9fd34a"), primaryT = c("#a6d95a"), onPrimary = c("#1b3500"), pc = c("#2d4d00"), onPc = c("#c3ee84"),
-    sc = c("#383650"), onSc = c("#e3e0f7"), scIc = c("#c6bfff"),
-    err = c("#ffb4ab"), ec = c("#5c1313"), onEc = c("#ffdad6"),
-    warn = c("#f6b866"), wc = c("#3d2a0c"), onWc = c("#ffe2bf"),
-    okT = c("#9fd34a"), okc = c("#1d3410"), onOkc = c("#d0f0b2"),
-    lav = c("#c6bfff"), lavc = c("#2f2768"), onLavc = c("#e6e1ff"),
-    inv = c("#e4e2ec"), onInv = c("#2f3036"), scrim = c("rgba(0,0,0,.55)"),
-    sync = c("#8DC60C"), syncHi = c("#D4FF5A"), syncLine = c("rgba(141,198,12,.22)"), syncNode = c("rgba(141,198,12,.5)"),
-    sigOk = c("#8DC60C"), track = c("#34353c"),
-    sysBg = c("#121318"), sysCard = c("#1f2026"),
+    bg = c("#07052c"), surfLo = c("#100d3e"), surf = c("#1a1751"), surfHi = c("#25245c"), surfTop = c("#303267"),
+    on = c("#ffffff"), onV = c("#a8a8ca"), outline = c("#8082ab"), outlineV = c("#303267"),
+    primary = c("#e6e4ff"), primaryT = c("#e6e4ff"), onPrimary = c("#1a1751"), pc = c("#ff4288"), onPc = c("#1a1751"),
+    sc = c("#494c7e"), onSc = c("#ffffff"), scIc = c("#d2d0e9"),
+    err = c("#ff8a73"), ec = c("#5c1a1a"), onEc = c("#ffdad2"),
+    warn = c("#f5b83d"), wc = c("#46300a"), onWc = c("#ffe9c2"),
+    okT = c("#3dd68c"), okc = c("#0c3b2a"), onOkc = c("#c5f5dc"),
+    lav = c("#d2d0e9"), lavc = c("#303267"), onLavc = c("#e6e4ff"),
+    inv = c("#e6e4ff"), onInv = c("#1a1751"), scrim = Color.Black.copy(alpha = .6f),
+    sync = c("#ff4288"), syncHi = c("#ff8eb5"), syncLine = c("#ff4288").copy(alpha = .24f), syncNode = c("#ff4288").copy(alpha = .5f),
+    sigOk = c("#3dd68c"), track = c("#303267"),
+    sysBg = c("#07052c"), sysCard = c("#1a1751"),
 )
 
 val LocalPal = staticCompositionLocalOf { LightPal }
