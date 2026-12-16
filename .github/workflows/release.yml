@@ -94,8 +94,13 @@ jobs:
           echo "CLIENT_REPO=$repo" >> "$GITHUB_ENV"
           git clone -q "$repo" "$RUNNER_TEMP/client"
           git -C "$RUNNER_TEMP/client" checkout -q "$rev"
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq build-essential cmake clang pkg-config libmnl-dev libnftnl-dev >/dev/null
+          # A package mirror that fails for a moment must not fail the release (v0.0.11's first run: apt-get exit 100).
+          for try in 1 2 3 4 5; do
+              { sudo apt-get update -o Acquire::Retries=3 &&
+                sudo apt-get install -y -qq -o Acquire::Retries=3 build-essential cmake clang pkg-config libmnl-dev libnftnl-dev; } > "$RUNNER_TEMP/build.log" 2>&1 && break
+              [ "$try" -lt 5 ] || exit 1
+              echo "::warning::apt-get failed (try $try), again in 30 s"; sleep 30
+          done
 
       - name: Android NDK
         run: |
