@@ -397,7 +397,7 @@ fn handle_request(generation: u64, request: RequestToRoot) {
             });
         }
         RequestToRoot::UpdatePeerIps { peer_ips } => tracing::debug!(n = peer_ips.len(), "peer ips (not needed on Android)"),
-        RequestToRoot::ProbeStopped => tracing::debug!("probe stopped"),
+        RequestToRoot::IdleHold { held } => tracing::debug!(held, "idle hold (no idle countdown on Android)"),
     }
 }
 
@@ -770,7 +770,7 @@ mod tests {
         assert_eq!(w["data"]["run_mode"]["issue"]["kind"]["type"], "unreachable");
         assert!(w["data"]["run_mode"]["issue"]["message"].is_string());
         // GnosisProtocol.session reads connection.step.type, step.payment.type, issue.kind.type and
-        // issue.kind.reason.type (IPC v9).
+        // issue.kind.reason.type (since IPC v9).
         let p = serde_json::to_value(serde_json::from_value::<Response>(f["status_connecting_paying"].clone()).unwrap()).unwrap();
         let c = &p["data"]["connection"];
         assert_eq!(c["step"]["type"], "paying");
@@ -797,7 +797,19 @@ mod tests {
         assert_eq!(conn["wg_stats"]["current"]["rx_bytes"], 9000);
     }
 
-    /// The connect issue names GnosisProtocol.connectIssue words (IPC v9).
+    /// The route-health phases GnosisProtocol.health and whyNot tell apart (IPC v10).
+    #[test]
+    fn route_health_phases_keep_their_wire_names() {
+        use gnosis_vpn_ipc::RouteHealthState as S;
+        let name = |s: S| serde_json::to_value(s).unwrap()["type"].as_str().unwrap().to_owned();
+        let all = [
+            S::NotAllowed, S::NoRoute, S::Routable, S::Probing, S::CheckFailed { error: "x".into() },
+            S::Incompatible { offered: vec![] }, S::Full, S::Ready,
+        ];
+        assert_eq!(all.map(name), ["not_allowed", "no_route", "routable", "probing", "check_failed", "incompatible", "full", "ready"]);
+    }
+
+    /// The connect issue names GnosisProtocol.connectIssue words (since IPC v9).
     #[test]
     fn peers_unavailable_keeps_its_wire_name() {
         let kind = serde_json::to_value(gnosis_vpn_ipc::ConnectIssueKind::PeersUnavailable).unwrap();

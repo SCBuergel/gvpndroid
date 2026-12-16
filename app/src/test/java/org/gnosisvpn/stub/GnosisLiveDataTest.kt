@@ -12,7 +12,7 @@ import java.math.BigDecimal
 
 /**
  * What the UI shows comes from these parsers: exit health, the session with its data chunks, the
- * wallet and start-up steps. Samples follow client 82f159b6's IPC v9 types
+ * wallet and start-up steps. Samples follow client d43e49f's IPC v10 types
  * (gnosis_vpn-ipc protocol.rs); the running status is a real reply from tests/protocol.json.
  */
 class GnosisLiveDataTest {
@@ -48,7 +48,7 @@ class GnosisLiveDataTest {
         val h = GnosisProtocol.health(rh, "GB")
         assertEquals(412, h.pingMs); assertEquals(10, h.slotsTotal); assertEquals(4, h.slotsFree)
         assertEquals(0.25, h.load!!, 1e-9); assertEquals(1794944505491L, h.checkedAtMs)
-        val down = GnosisProtocol.health(JSONObject("""{"state":{"type":"unrecoverable","reason":{"type":"not_allowed"}},"last_error":"denied","walked_at":null,"percent_of_best":null,"quick_probe":null}"""), null)
+        val down = GnosisProtocol.health(JSONObject("""{"state":{"type":"not_allowed"},"last_error":"denied","walked_at":null,"percent_of_best":null,"quick_probe":null}"""), null)
         assertFalse(down.reachable); assertTrue(down.unrecoverable); assertEquals("denied", down.problem)
     }
 
@@ -131,24 +131,43 @@ class GnosisLiveDataTest {
 
     @Test fun whyAnExitCannotBeReached() {
         assertEquals("There is no route to this exit right now. Last error: no path found",
-            GnosisProtocol.whyNot(JSONObject("""{"state":{"type":"not_routable"},"walked_at":1,"percent_of_best":null,"last_error":"no path found","quick_probe":null}""")))
-        assertEquals("The exit refused the session: handshake timeout.",
-            GnosisProtocol.whyNot(JSONObject("""{"state":{"type":"unrecoverable","reason":{"type":"cannot_open_session","error":"handshake timeout"}},"walked_at":null,"percent_of_best":null,"last_error":null}""")))
+            GnosisProtocol.whyNot(JSONObject("""{"state":{"type":"no_route"},"walked_at":1,"percent_of_best":null,"last_error":"no path found","quick_probe":null}""")))
+        assertEquals("The exit did not answer its check: handshake timeout.",
+            GnosisProtocol.whyNot(JSONObject("""{"state":{"type":"check_failed","error":"handshake timeout"},"walked_at":null,"percent_of_best":null,"last_error":null}""")))
         // a connect reply carries only the state
         assertEquals("This exit runs a version this app cannot talk to.",
-            GnosisProtocol.whyNot(JSONObject("""{"type":"unrecoverable","reason":{"type":"incompatible_api_version","offered":[]}}""")))
+            GnosisProtocol.whyNot(JSONObject("""{"type":"incompatible","offered":[]}""")))
         // IPC v5: no route search yet (walked_at null) is told apart from no route found
-        val h = GnosisProtocol.health(JSONObject("""{"state":{"type":"not_routable"},"walked_at":null,"percent_of_best":null,"last_error":null,"quick_probe":null}"""), null)
+        val h = GnosisProtocol.health(JSONObject("""{"state":{"type":"no_route"},"walked_at":null,"percent_of_best":null,"last_error":null,"quick_probe":null}"""), null)
         assertEquals("The app is still looking for a route to this exit.", h.why)
         assertNull("no percent without a route", h.pathValue)
         assertNull(GnosisProtocol.health(JSONObject("""{"state":{"type":"routable"},"last_error":null,"walked_at":null,"percent_of_best":null,"quick_probe":null}"""), null).why)
     }
 
+    /** IPC v10: every phase past no_route has a route, so the exit can be picked; only two can never be used. */
+    @Test fun routeHealthPhases() {
+        fun h(state: String) = GnosisProtocol.health(JSONObject("""{"state":$state,"last_error":null,"walked_at":1,"percent_of_best":50,"quick_probe":null}"""), null)
+        for (t in listOf("routable", "probing", "ready", "full")) assertTrue(t, h("""{"type":"$t"}""").let { it.reachable && !it.unrecoverable })
+        assertTrue(h("""{"type":"check_failed","error":"x"}""").reachable)
+        for (s in listOf("""{"type":"not_allowed"}""", """{"type":"incompatible","offered":["v2"]}""")) assertTrue(s, h(s).let { !it.reachable && it.unrecoverable })
+        assertTrue(h("""{"type":"no_route"}""").let { !it.reachable && !it.unrecoverable })
+        assertNull(h("""{"type":"ready"}""").why)
+        assertEquals("This exit has no free slot right now.", h("""{"type":"full"}""").why)
+    }
+
+    /** The core waits for a slot without reporting an issue; the app says so. */
+    @Test fun aConnectToAFullExitSaysItWaits() {
+        fun issue(state: String) = GnosisProtocol.session(status("""{"type":"connecting","destination":"x","since":1,"phase":{"type":"init"},"step":{"type":"checking_exit"},"issue":null,"pix":null}""")
+            .put("destinations", org.json.JSONArray("""[{"destination":{"id":"x"},"route_health":{"state":{"type":"$state"}}}]""")))!!.issue
+        assertEquals("This exit is full. Waiting for a free slot; you can also pick another exit.", issue("full"))
+        assertNull(issue("probing"))
+    }
+
     @Test fun connectRefusals() {
         assertNull(GnosisProtocol.connectRefusal("""{"type":"connect","data":{"type":"connecting","destination":{}}}"""))
-        assertNull(GnosisProtocol.connectRefusal("""{"type":"connect","data":{"type":"waiting_to_connect","destination":{},"route_health":{"type":"not_routable"}}}"""))
+        assertNull(GnosisProtocol.connectRefusal("""{"type":"connect","data":{"type":"waiting_to_connect","destination":{},"route_health":{"type":"no_route"}}}"""))
         assertEquals("There is no route to this exit right now.",
-            GnosisProtocol.connectRefusal("""{"type":"connect","data":{"type":"unable_to_connect","destination":{},"route_health":{"type":"not_routable"}}}"""))
+            GnosisProtocol.connectRefusal("""{"type":"connect","data":{"type":"unable_to_connect","destination":{},"route_health":{"type":"no_route"}}}"""))
         assertEquals("worker offline", GnosisProtocol.connectRefusal("""{"error":"worker offline"}"""))
         // a core that is (re)starting is waited for, not taken as a refusal
         assertNull(GnosisProtocol.connectRefusal("""{"error":"core is not running","transient":true}"""))

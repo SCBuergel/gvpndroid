@@ -74,8 +74,8 @@ object GnosisProtocol {
         val nproc = avg?.optInt("nproc", 0) ?: 0
         return Tunnel.ExitHealth(
             countryCode = countryCode,
-            reachable = state == "routable",
-            unrecoverable = state == "unrecoverable",
+            reachable = state != null && state !in NO_ROUTE,
+            unrecoverable = state in UNUSABLE,
             pingMs = check?.takeIf { it.has("status_rtt") }?.optLong("status_rtt")?.toInt(),
             checkedAtMs = check?.optLong("checked_at")?.takeIf { it > 0 },
             slotsTotal = slots?.optInt("total"),
@@ -85,9 +85,18 @@ object GnosisProtocol {
             checking = qp?.optString("type") == "checking",
             problem = rh.optString("last_error").takeIf { it.isNotEmpty() && it != "null" }
                 ?: qp?.takeIf { it.optString("type") == "failed" }?.optString("error"),
-            why = if (state == "routable") null else whyNot(rh),
+            why = if (state in BLOCKED || state == null) whyNot(rh) else null,
         )
     }
+
+    /**
+     * RouteHealthState (IPC v10): one phase per exit, on the way to a connect: not_allowed, no_route,
+     * routable (a path, no probe session), probing, check_failed, incompatible, full, ready. The core
+     * takes a connect in every phase but [UNUSABLE] and opens the probe it needs by itself.
+     */
+    private val UNUSABLE = setOf("not_allowed", "incompatible")
+    private val NO_ROUTE = UNUSABLE + "no_route"
+    private val BLOCKED = NO_ROUTE + "full"
 
     /**
      * Why an exit can't be reached, in words, from its route health: the full DestinationStatus
@@ -96,18 +105,15 @@ object GnosisProtocol {
      */
     fun whyNot(rh: JSONObject?): String {
         val st = rh?.optJSONObject("state") ?: rh?.takeIf { it.has("type") }
-        val reason = st?.optJSONObject("reason")
         fun str(o: JSONObject?, k: String) = o?.optString(k)?.takeIf { it.isNotEmpty() && it != "null" }
         val qp = rh?.optJSONObject("quick_probe")
         val text = when (st?.optString("type")) {
-            "unrecoverable" -> when (val t = reason?.optString("type")) {
-                "not_allowed" -> "This exit needs a route type the app does not allow."
-                "incompatible_api_version" -> "This exit runs a version this app cannot talk to."
-                "cannot_open_session" -> "The exit refused the session: ${str(reason, "error") ?: "no reason given"}."
-                else -> "The exit cannot be used ($t)."
-            }
+            "not_allowed" -> "This exit needs a route type the app does not allow."
+            "incompatible" -> "This exit runs a version this app cannot talk to."
+            "full" -> "This exit has no free slot right now."
+            "check_failed" -> return "The exit did not answer its check: ${str(st, "error") ?: "no reason given"}."
             // IPC v5 no longer says why there is no path; walked_at null means no route search ran yet.
-            "not_routable" -> if (rh?.has("walked_at") == true && rh.isNull("walked_at")) "The app is still looking for a route to this exit."
+            "no_route" -> if (rh?.has("walked_at") == true && rh.isNull("walked_at")) "The app is still looking for a route to this exit."
                 else "There is no route to this exit right now."
             else -> "The exit did not answer the connection attempt."
         }
@@ -228,7 +234,7 @@ object GnosisProtocol {
         return Tunnel.Session(
             exitId = c.optString("destination"), sinceMs = c.optLong("since"),
             step = idx, steps = CONNECT_STEPS.size, stepName = name,
-            issue = if (carrying) null else connectIssue(c.optJSONObject("issue"), stepType),
+            issue = if (carrying) null else connectIssue(c.optJSONObject("issue"), stepType) ?: fullExit(data, c.optString("destination"), stepType),
             pingMs = long(c, "tunnel_ping_rtt")?.toInt(),
             chunkBytes = long(pix, "chunk_bytes"), bytesLeft = long(pix, "bytes_left"),
             bytesBought = long(pix, "bytes_bought"),
@@ -239,6 +245,15 @@ object GnosisProtocol {
             stalled = stall != null, awaitingPayment = stall != null && !stall.isNull("awaiting_payment_since") && stall.has("awaiting_payment_since"),
             reconnecting = type == "reconnecting",
         )
+    }
+
+    /** The core waits in "checking the exit", without an issue, while the exit has no free slot (IPC v10). */
+    private fun fullExit(data: JSONObject, id: String, step: String?): String? {
+        if (step != "checking_exit") return null
+        val arr = data.optJSONArray("destinations") ?: return null
+        val d = (0 until arr.length()).map { arr.getJSONObject(it) }.firstOrNull { it.optJSONObject("destination")?.optString("id") == id }
+        val state = d?.optJSONObject("route_health")?.optJSONObject("state")?.optString("type")
+        return if (state == "full") "This exit is full. Waiting for a free slot; you can also pick another exit." else null
     }
 
     private fun long(o: JSONObject?, k: String) = o?.takeIf { it.has(k) && !it.isNull(k) }?.optLong(k)

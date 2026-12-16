@@ -1,5 +1,5 @@
 {
- "_comment": "Contract between the Kotlin app (GnosisProtocol) and the Rust core (WorkerCommand / Response). Checked by app unit tests and by the crate's tests against the real client types. Status samples are real replies from client v1.0.0, updated for v1.1.1 (pix_pool, pix_price_per_byte) and for IPC v5 at c768ccf1 (route_health walked_at and percent_of_best instead of walk; no funding_tool) (exit addresses are public). Updated for IPC v6 at gnosis_vpn-client e816fe16 (status mode and bootstrap_available; connecting step and issue). Updated for IPC v7 at gnosis_vpn-client 1eb6e6ec (connect issue message and typed reasons; Other is now internal). Updated for IPC v9 at gnosis_vpn-client 82f159b6 (status: no probing, other_vpns; the PIX counters moved from the connection to nerd_stats).",
+ "_comment": "Contract between the Kotlin app (GnosisProtocol) and the Rust core (WorkerCommand / Response). Checked by app unit tests and by the crate's tests against the real client types. Status samples are real replies from client v1.0.0, updated for v1.1.1 (pix_pool, pix_price_per_byte) and for IPC v5 at c768ccf1 (route_health walked_at and percent_of_best instead of walk; no funding_tool) (exit addresses are public). Updated for IPC v6 at gnosis_vpn-client e816fe16 (status mode and bootstrap_available; connecting step and issue). Updated for IPC v7 at gnosis_vpn-client 1eb6e6ec (connect issue message and typed reasons; Other is now internal). Updated for IPC v9 at gnosis_vpn-client 82f159b6 (status: no probing, other_vpns; the PIX counters moved from the connection to nerd_stats). Updated for IPC v10 at gnosis_vpn-client d43e49f (status: probes list instead of probe; route_health state is one phase, not_allowed to ready).",
  "commands": {
   "status": "{\"type\":\"status\"}",
   "disconnect": "{\"type\":\"disconnect\"}",
@@ -115,7 +115,7 @@
     "type": "disconnected"
    },
    "disconnecting": [],
-   "probe": null,
+   "probes": [],
    "pix_chunk_bytes": 660160512,
    "pix_price_per_byte": "9000000000",
    "recent": [
@@ -157,7 +157,7 @@
     "type": "disconnected"
    },
    "disconnecting": [],
-   "probe": null,
+   "probes": [],
    "pix_chunk_bytes": 660160512,
    "pix_price_per_byte": "9000000000",
    "recent": [
@@ -208,7 +208,7 @@
     "type": "disconnected"
    },
    "disconnecting": [],
-   "probe": null,
+   "probes": [],
    "pix_chunk_bytes": 660160512,
    "pix_price_per_byte": "9000000000",
    "recent": [
@@ -358,7 +358,7 @@
     }
    },
    "disconnecting": [],
-   "probe": null,
+   "probes": [],
    "pix_chunk_bytes": 660160512,
    "pix_price_per_byte": "9000000000",
    "recent": [

@@ -20,6 +20,6 @@ class R2_5TransientBridgeErrorTest {
     @Test fun otherErrorsAndUnreachableExitsStillEndTheAttempt() {
         assertEquals("command is null or not UTF-8", GnosisProtocol.connectRefusal(errors.getString("refused")))
         assertEquals("There is no route to this exit right now.",
-            GnosisProtocol.connectRefusal("""{"type":"connect","data":{"type":"unable_to_connect","destination":{},"route_health":{"type":"not_routable"}}}"""))
+            GnosisProtocol.connectRefusal("""{"type":"connect","data":{"type":"unable_to_connect","destination":{},"route_health":{"type":"no_route"}}}"""))
     }
 }

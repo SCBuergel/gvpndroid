@@ -55,7 +55,7 @@ sync when behaviour it describes changes, but put implementation detail here.
 - **Test naming:** regression tests are named after their finding, for example
   `R2_4StartRetryTest.kt`, one file per finding.
 - **Contract tests:**
-  - `GnosisLiveDataTest` checks the parsers against client 82f159b6's IPC v9 types;
+  - `GnosisLiveDataTest` checks the parsers against client d43e49f's IPC v10 types;
   - `GnosisEngineTest` drives the engine over a fake tunnel;
   - `EngineTest` keeps the shared state machine on the UI prototype's rules.
 
@@ -216,8 +216,8 @@ adb logcat -s GnosisUi    # "screen F2 Auto: Current Best Location", "notify u4 
   - It makes `Core::start` shut the node down on every return, because in the app no process
     exit does that.
   - Its `Cargo.lock` adds the bridge crate's entry, and nothing else (`build-remote.sh` builds `--locked`).
-- **The client commit (since 0.0.10):** upstream gnosis/gnosis_vpn-client main `82f159b6` (v1.4.1
-  plus its fixes up to 2026-12-11, IPC v9), with no fork commits. It contains the fixes we drafted for payment
+- **The client commit (since 0.0.11):** upstream gnosis/gnosis_vpn-client main `d43e49f` (v1.4.2
+  plus a fix of 2026-12-15, IPC v10), with no fork commits. It contains the fixes we drafted for payment
   stalls in their merged form:
   - **The relayer side-car (#1089):** each connect first opens a free session to the Curvy
     relayer through the same exit, and the PIX pool sends its relayer calls there (edgli
@@ -238,7 +238,15 @@ adb logcat -s GnosisUi    # "screen F2 Auto: Current Best Location", "notify u4 
 
   hopr-strategy has our note-lookup retry since 10.0.0 (hoprnet/hopr-strategy#170); the client is on 12.0.0.
 
-  What the bump from `1eb6e6ec` changed for us:
+  What the bump from `82f159b6` (0.0.10) changed for us:
+  - **A connect needs a ready probe session (#1145).** The core opens that probe itself after `connect`
+    and answers `waiting_to_connect`; meanwhile the connection is `connecting` in step `checking_exit`.
+    The app sends no probe command. An exit's route health is one phase (`not_allowed` to `ready`); only
+    `not_allowed` and `incompatible` refuse a connect. A full exit is waited for without an issue, so
+    `GnosisProtocol.fullExit` says it.
+  - **The node runs on libp2p 0.57 (#1146)**, with new hoprnet, edgli and neptun revisions.
+
+  What the bump from `1eb6e6ec` (0.0.9) changed for us:
   - **The PIX counters moved** from the connection in `status` to `nerd_stats` (`conn.pix`): bytes
     spent, cost and the time left. `GnosisProtocol.withCounters` merges them into the session.
   - **The WireGuard session opens beside the registration (#1125)**, and a failed registration drops

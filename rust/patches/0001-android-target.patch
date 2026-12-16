@@ -1,14 +1,14 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 64ca3a68..6dd677b0 100644
+index 77a35b1b..e08c3f71 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -4434,6 +4434,23 @@ dependencies = [
+@@ -4345,6 +4345,23 @@ dependencies = [
   "wasm-bindgen",
  ]
  
 +[[package]]
 +name = "gnosis_vpn-android"
-+version = "1.4.1"
++version = "1.4.2"
 +dependencies = [
 + "gnosis_vpn-ipc",
 + "gnosis_vpn-lib",
@@ -25,7 +25,7 @@ index 64ca3a68..6dd677b0 100644
 +
  [[package]]
  name = "gnosis_vpn-ctl"
- version = "1.4.1"
+ version = "1.4.2"
 diff --git a/gnosis_vpn-ipc/src/dirs.rs b/gnosis_vpn-ipc/src/dirs.rs
 index 07469a31..84217fe6 100644
 --- a/gnosis_vpn-ipc/src/dirs.rs
@@ -113,10 +113,10 @@ index 85964a81..5d5c9285 100644
          let (tun_writer, tun_reader) = tun;
          let cancel = self.cancel.clone();
 diff --git a/gnosis_vpn-lib/src/core/mod.rs b/gnosis_vpn-lib/src/core/mod.rs
-index fb334545..325d4940 100644
+index 93d5627e..dcf327c4 100644
 --- a/gnosis_vpn-lib/src/core/mod.rs
 +++ b/gnosis_vpn-lib/src/core/mod.rs
-@@ -466,6 +466,11 @@ impl Core {
+@@ -502,6 +502,11 @@ impl Core {
                  _ = probing_tick.tick() => self.sync_network_probing(),
              }
          }
@@ -128,7 +128,7 @@ index fb334545..325d4940 100644
      }
  
      async fn shut_down(&mut self) {
-@@ -3615,6 +3620,14 @@ fn closed_sessions(conn: &connection::up::Up, carried_over: Option<HoprPseudonym
+@@ -3729,6 +3734,14 @@ fn closed_sessions(conn: &connection::up::Up, carried_over: Option<HoprPseudonym
  
  /// Deposits wait for the side-car (the only relayer route past the killswitch) and the registration (a failed one drops the session).
  fn pix_deposits_held(phase: &Phase, killswitch_armed: bool) -> bool {
