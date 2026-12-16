@@ -359,7 +359,7 @@ class GnosisTunnel(private val context: Context) : Tunnel {
                     DeadCore.Action.ASK -> {
                         val ids = GnosisProtocol.otherExits(data, 2)
                         LogBuffer.log("gnosis: the exit is unreachable although the phone has internet: checking other exits $ids")
-                        // Off this thread: the core may answer only when a check has finished.
+                        // Off this thread: a core in trouble may answer commands slowly. The results come with the status.
                         ids.forEach { id -> Thread { GnosisNative.command(GnosisProtocol.quickProbe(id)) }.start() }
                     }
                     DeadCore.Action.RESTART -> {

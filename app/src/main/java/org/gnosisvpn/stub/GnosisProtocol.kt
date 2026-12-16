@@ -15,7 +15,7 @@ object GnosisProtocol {
     const val NERD_STATS = """{"type":"nerd_stats"}"""
     const val PROBING_BOOST = """{"type":"probing_boost"}"""
 
-    /** One short check of an exit, whose result is in its route_health.quick_probe; costs nothing. */
+    /** One short check of an exit, whose result is in its route_health.quick_probe; opens no paid session. */
     fun quickProbe(destinationId: String): String = JSONObject().put("type", "quick_probe").put("destination", destinationId).toString()
 
     fun connect(destinationId: String): String = JSONObject().put("type", "connect").put("destination", destinationId).toString()

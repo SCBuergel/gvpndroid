@@ -2,8 +2,9 @@ package org.gnosisvpn.stub
 
 /**
  * What GnosisTunnel does when its current core exits by itself (core_stopped or core_error not
- * caused by our stopCore), or that [DeadCore] had stopped to replace it. Upstream's core returns after a final connection error or when Blokli
- * moved, expecting its root process to start a new one; on Android nothing else does.
+ * caused by our stopCore), or that [DeadCore] had stopped to replace it. Upstream's core returns
+ * after a final connection error or when Blokli moved, expecting its root process to start a new
+ * one; on Android nothing else does.
  */
 internal enum class CoreExit {
     /** No connection is wanted or under way: stay idle, the next connect starts a core. */
