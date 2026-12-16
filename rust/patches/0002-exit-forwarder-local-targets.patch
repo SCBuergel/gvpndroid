@@ -1,0 +1,37 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -116,6 +116,18 @@
+     }
+ }
+ 
++static LOCAL_TARGETS: std::sync::RwLock<Vec<(SocketAddr, SocketAddr)>> = std::sync::RwLock::new(Vec::new());
++
++/// gvpndroid: Sessions for the first address of a pair are bridged to the second. A phone app cannot give its device the
++/// Gnosis VPN session target 172.30.0.1. The allow list and the admission rules still see the target the peer named.
++pub fn set_local_targets(targets: Vec<(SocketAddr, SocketAddr)>) {
++    *LOCAL_TARGETS.write().unwrap() = targets;
++}
++
++fn local_target(target: SocketAddr) -> SocketAddr {
++    LOCAL_TARGETS.read().unwrap().iter().find(|(from, _)| *from == target).map_or(target, |(_, to)| *to)
++}
++
+ pub const SERVICE_ID_LOOPBACK: ServiceId = 0;
+ 
+ #[async_trait::async_trait]
+@@ -235,6 +247,7 @@
+                     )));
+                 }
+ 
++                let resolved_udp_target = local_target(resolved_udp_target);
+                 let mut udp_bridge = ConnectedUdpStream::builder()
+                     .with_buffer_size(HOPR_UDP_BUFFER_SIZE)
+                     .with_counterparty(resolved_udp_target)
+@@ -317,6 +330,7 @@
+                     )));
+                 }
+ 
++                let resolved_tcp_targets: Vec<_> = resolved_tcp_targets.into_iter().map(local_target).collect();
+                 let strategy = tokio_retry::strategy::FixedInterval::new(self.cfg.tcp_target_retry_delay)
+                     .take(self.cfg.max_tcp_target_retries as usize);
+ 

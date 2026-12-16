@@ -1,0 +1,41 @@
+# Exit mode (experimental): hoprd as a library, with gnosis_vpn-exit-net behind its sessions. Copied into a hoprd checkout
+# as a workspace member by scripts/do-build/exit.sh, so that it builds against hoprd's own pinned Cargo.lock.
+[package]
+name         = "gnosis_vpn-exit-node"
+version      = "0.1.0"
+edition      = "2024"
+license      = "GPL-3.0"
+publish      = false
+rust-version = "1.98"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+name       = "gvpnexit"
+
+[[bin]]
+name = "gvpn-exit"
+path = "src/main.rs"
+
+[dependencies]
+anyhow      = { workspace = true }
+gnosis_vpn-exit-net = { path = "../gnosis_vpn-exit-net" }
+# the features of the official exit image (strategy-pix-curvy), without its allocator and telemetry
+hoprd       = { workspace = true, features = ["runtime-tokio", "transport-quic", "session-server", "strategy-pix-curvy"] }
+hoprd-api   = { workspace = true }
+blokli-client = "0.38"
+hopr-lib    = { workspace = true }
+hopr-session-server-forwarder = { workspace = true }
+libc        = "0.2"
+rand        = { workspace = true }
+reqwest     = { workspace = true }
+serde-saphyr = { workspace = true }
+serde_json  = { workspace = true }
+tokio       = { workspace = true, features = ["net", "time", "io-util"] }
+tracing     = { workspace = true }
+tracing-subscriber = { workspace = true }
+validator   = { workspace = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22"
+ndk-context = "0.1.1"
+rustls-platform-verifier = "0.7"

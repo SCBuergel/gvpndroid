@@ -29,3 +29,9 @@ app/src/main/assets/gnosis/
 
 # Python bytecode (scripts/test_*.py import the scripts)
 __pycache__/
+
+# Cargo build caches of the crates in rust/
+rust/*/target/
+
+# Proving files of exit mode, copied by scripts/exit-proving-files.sh
+app/src/main/assets/gnosis-exit/

@@ -1,7 +1,8 @@
 # Builds the phone APKs (Rust core for arm64-v8a, the Gnosis data files, the app) and publishes them
 # as a GitHub release: one with the debug log relay (-debug-logging.apk) and one built without any of
 # the relay's code (-debug-no-logging.apk, -PnoRelay; owner decision 2026-12-03). Both are the same
-# debug build otherwise (same package and signing key), so either installs over the other. Trigger: push a tag v0.0.N that matches versionName in app/build.gradle.kts,
+# debug build otherwise (same package and signing key), so either installs over the other. Trigger: push a tag v0.0.N (v0.0.N-dgen for a build
+# with exit mode, from its own branch) that matches versionName in app/build.gradle.kts,
 # or run it by hand ("Run workflow") to build without publishing.
 #
 # Repository secrets:
@@ -50,7 +51,8 @@ jobs:
         run: |
           name=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
           echo "versionName $name"
-          [[ $name =~ ^0\.0\.[0-9]+$ ]] || { echo "::error::versionName $name is not 0.0.x"; exit 1; }
+          [[ $name =~ ^0\.0\.[0-9]+(-dgen)?$ ]] || { echo "::error::versionName $name is not 0.0.x or 0.0.x-dgen"; exit 1; }
+          if [[ $name == *-dgen ]]; then echo "DGEN=1"; echo "EXIT_TITLE= WITH EXIT MODE"; else echo "DGEN=0"; echo "EXIT_TITLE="; fi >> "$GITHUB_ENV"
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$name" ]; then
             echo "::error::tag $GITHUB_REF_NAME does not match versionName $name (expected v$name)"; exit 1
           fi
@@ -117,6 +119,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ${{ runner.temp }}/client/target
+            ${{ runner.temp }}/exit/hoprd/target
           key: core-${{ hashFiles('scripts/do-build/run.sh', 'rust/**') }}
           restore-keys: core-
 
@@ -137,6 +140,14 @@ jobs:
             bash scripts/do-build/build-remote.sh
           mkdir -p app/src/main/jniLibs/arm64-v8a
           cp "$RUNNER_TEMP/out/arm64-v8a/libgnosisvpn.so" app/src/main/jniLibs/arm64-v8a/
+
+      - name: Build the exit (only a -dgen release)
+        if: env.DGEN == '1'
+        run: |
+          WORK="$RUNNER_TEMP/exit" scripts/do-build/exit.sh test > "$RUNNER_TEMP/build.log" 2>&1
+          WORK="$RUNNER_TEMP/exit" ABIS=arm64-v8a scripts/do-build/exit.sh android > "$RUNNER_TEMP/build.log" 2>&1
+          ls -l app/src/main/jniLibs/arm64-v8a
+          scripts/exit-proving-files.sh
 
       - name: Gnosis data files
         run: |
@@ -232,12 +243,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          EXIT_NOTE=
+          if [ "$DGEN" = 1 ]; then EXIT_NOTE=$(cat <<'NOTE'
+          **THIS BUILD CONTAINS AN EXIT (-dgen).** Settings → Experimental → Exit mode, off by default, lets other people's
+          VPN traffic leave through this phone's internet connection, under its IP address. While it is on, the phone's own
+          VPN is off. The exit is not announced: only a client that was given its address can use it. It uses the phone's
+          own VPN node and balance.
+
+          Neither APK records what the exit's users do. The log sent by the logging build says only that the exit runs, how
+          many nodes it reaches, its balance and errors: no destinations, no DNS lookups, no clients and no amounts of traffic.
+          NOTE
+          ); fi
           cat > notes.md <<EOF
           **TWO DEBUG BUILDS; ONE HAS LOGGING ON.** \`$APK\` sends the app's complete log (app and VPN core,
           including exits, addresses and network details), encrypted, to the developer: every 30 s for the
           first 15 minutes after start, then every few minutes. It can be turned off in the bar at the top
           of the app or in Settings → Logs. \`$APK_NOLOG\` is the same build without any of that code: it
           sends no log anywhere. Pick one; either installs over the other and keeps the node identity.
+
+          $EXIT_NOTE
 
           Prototype build ${{ steps.version.outputs.name }}, phones with 64-bit ARM (Android 8.0+).
 
@@ -248,4 +272,4 @@ jobs:
           SHA-256 ($APK_NOLOG): $(cut -d' ' -f1 "$APK_NOLOG.sha256")
           Core: gnosis_vpn-client ${CLIENT_REV} (${CLIENT_REPO}); data files: ${GNOSISVPN_DEB}.
           EOF
-          gh release create "$GITHUB_REF_NAME" "$APK" "$APK.sha256" "$APK_NOLOG" "$APK_NOLOG.sha256" --title "gvpndroid ${{ steps.version.outputs.name }} (debug builds: with logging on, and without logging)" --notes-file notes.md --prerelease
+          gh release create "$GITHUB_REF_NAME" "$APK" "$APK.sha256" "$APK_NOLOG" "$APK_NOLOG.sha256" --title "gvpndroid ${{ steps.version.outputs.name }}$EXIT_TITLE (debug builds: with logging on, and without logging)" --notes-file notes.md --prerelease

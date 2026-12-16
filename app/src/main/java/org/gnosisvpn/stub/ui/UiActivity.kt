@@ -62,6 +62,16 @@ class UiActivity : ComponentActivity(), UiFront {
         if (consent == null) TunnelService.start(this, TunnelService.ACTION_CONNECT) else vpnConsent.launch(consent)
     }
 
+    private var onScanned: ((String) -> Unit)? = null
+    private val scanner = registerForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { r -> r.contents?.let { onScanned?.invoke(it) }; onScanned = null }
+
+    /** Scans one QR code; [found] gets its text, nothing when cancelled. */
+    fun scanQr(prompt: String, found: (String) -> Unit) {
+        onScanned = found
+        scanner.launch(com.journeyapps.barcodescanner.ScanOptions().setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+            .setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -118,6 +128,8 @@ class UiActivity : ComponentActivity(), UiFront {
     fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     override fun openUrl(url: String) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { toast("No browser to open $url") } }
+
+    fun share(text: String, title: String) = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), title))
 
     override fun share(text: String) = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share your VPN address"))
 

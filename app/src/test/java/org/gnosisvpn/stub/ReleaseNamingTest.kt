@@ -35,6 +35,16 @@ class ReleaseNamingTest {
         assertTrue("copied after its own build", build.indexOf("-PnoRelay") < build.indexOf("nolog="))
     }
 
+    /** Owner rule (2026-12-16): a release with exit mode is labelled -dgen everywhere, and its title and notes say what that is. */
+    @Test fun aReleaseWithExitModeSaysSo() {
+        val create = wf.lines().first { it.contains("gh release create") }
+        assertTrue("the title names it: $create", create.contains("\$EXIT_TITLE"))
+        assertTrue(wf.contains("EXIT_TITLE= WITH EXIT MODE"))
+        assertTrue("the notes explain it", wf.contains("**THIS BUILD CONTAINS AN EXIT (-dgen).**"))
+        val check = File("../scripts/check-apk.sh").readText()
+        assertTrue("check-apk.sh refuses an exit without the label, and the label without an exit", check.contains("*-dgen)") && check.contains("exit mode is built in, but the version does not say -dgen"))
+    }
+
     @Test fun theReleaseTitleAndNotesSayWhichLogs() {
         val create = wf.lines().first { it.contains("gh release create") }
         assertTrue("release title must say logging is on in one: $create", create.contains("with logging on, and without logging"))

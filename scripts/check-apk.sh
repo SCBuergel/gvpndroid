@@ -62,6 +62,18 @@ if [ "${RELAY:-1}" = 0 ]; then
     if [ -f "$topicf" ]; then grep -qaF -f "$topicf" "$tmp"/classes*.dex && err "no-logging APK: the relay topic is built in"; fi
 fi
 
+# A build with exit mode says so in its version, and one that says so has it (owner rule, 2026-12-16).
+version=$("$bt/aapt2" dump badging "$apk" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
+exit_files() { echo "$listing" | grep -cE "$1" || true; }
+case "$version" in
+*-dgen)
+    [ "$(exit_files 'assets/gnosis-exit/proving/.*(zkey|zst)')" = 2 ] || err "version $version, but the exit's proving files are missing"
+    for abi in $(echo "$listing" | sed -n 's#.*lib/\([^/]*\)/libgnosisvpn\.so.*#\1#p'); do
+        [ "$(exit_files "lib/$abi/libgvpnexit\.so")" = 1 ] || err "version $version, but the exit's library for $abi is missing"
+    done ;;
+*) [ "$(exit_files 'libgvpnexit\.so|assets/gnosis-exit')" = 0 ] || err "exit mode is built in, but the version does not say -dgen (remove jniLibs/*/libgvpnexit.so and assets/gnosis-exit)" ;;
+esac
+
 perms=$("$bt/aapt2" dump permissions "$apk")
 for p in INTERNET ACCESS_NETWORK_STATE FOREGROUND_SERVICE FOREGROUND_SERVICE_SPECIAL_USE POST_NOTIFICATIONS CAMERA; do
     echo "$perms" | grep -q "android.permission.$p'" || err "permission $p missing"

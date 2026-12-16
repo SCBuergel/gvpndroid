@@ -22,22 +22,25 @@ object LabExits {
     fun isOn(noBackup: File) = EXITS.isNotEmpty() && File(noBackup, FLAG).exists()
 
     /** [config] without any lab block, plus a fresh one when [on]. */
-    fun apply(config: String, on: Boolean, exits: List<Exit> = EXITS): String {
-        val start = config.indexOf(BEGIN)
+    fun apply(config: String, on: Boolean, exits: List<Exit> = EXITS): String = block(config, if (on) exits else emptyList(), BEGIN, END)
+
+    /** [config] with the block between the marks [begin] and [end] replaced by these [exits], or dropped when there are none. */
+    internal fun block(config: String, exits: List<Exit>, begin: String, end: String): String {
+        val start = config.indexOf(begin)
         val base = if (start < 0) config else {
-            val stop = config.indexOf(END, start).let { if (it < 0) config.length else it + END.length }
+            val stop = config.indexOf(end, start).let { if (it < 0) config.length else it + end.length }
             config.substring(0, start) + config.substring(stop).trimStart('\n')
         }
-        if (!on || exits.isEmpty()) return base
+        if (exits.isEmpty()) return base
         return buildString {
-            append(base.trimEnd('\n')).append("\n\n").append(BEGIN).append('\n')
+            append(base.trimEnd('\n')).append("\n\n").append(begin).append('\n')
             exits.forEach {
                 append("[destinations.${it.key}]\n")
                 append("address = \"${it.address}\"\n")
                 append("path = { hops = 1 }\n")
                 append("meta = { name = \"${it.name}\", location = \"${it.location}\" }\n\n")
             }
-            append(END).append('\n')
+            append(end).append('\n')
         }
     }
 

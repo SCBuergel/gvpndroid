@@ -266,6 +266,16 @@ class GnosisTunnel(private val context: Context) : Tunnel {
     @Synchronized
     private fun startCoreOnce(props: Properties) {
         if (coreRunning) return
+        // The one gate for every start: prestart, connect, Always-on VPN, the tile.
+        if (ExitMode.isOn(dir)) error("exit mode is on, the VPN is off")
+        // The exit that was just turned off used the same node: never both at once.
+        val app = context.applicationContext as? App
+        val until = System.currentTimeMillis() + 60_000
+        while (app?.exitProcessRuns() == true) {
+            check(System.currentTimeMillis() < until) { "the exit is still stopping" }
+            Thread.sleep(500)
+            if (ExitMode.isOn(dir)) error("exit mode is on, the VPN is off")   // turned on again meanwhile
+        }
         GnosisNative.loadError?.let { error("native core not available: $it") }
         // After an app update: the new APK's config and data files, before the core reads them.
         if (GnosisSetup.refreshIfUpdated(context)) (context.applicationContext as? App)?.refreshBootstrapState()
@@ -273,7 +283,7 @@ class GnosisTunnel(private val context: Context) : Tunnel {
         // and dropped when off or when no lab exits exist any more (LabExits.EXITS), also in a config
         // an older version wrote. Written back, so the developer screen's config matches the core's.
         val toml = File(dir, "gnosis.toml")
-        val config = LabExits.apply(toml.readText(), LabExits.isOn(dir)).also { if (it != toml.readText()) toml.writeText(it) }
+        val config = PrivateExit.apply(LabExits.apply(toml.readText(), LabExits.isOn(dir)), dir).also { if (it != toml.readText()) toml.writeText(it) }
         val data = File(dir, "gnosis").apply { mkdirs() }
         val cache = File(context.cacheDir, "gnosis").apply { mkdirs() }
         val level = LogLevel.get(context)

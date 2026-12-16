@@ -26,8 +26,8 @@ android {
         applicationId = "org.gnosisvpn.stub"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.0.12"
+        versionCode = 28
+        versionName = "0.0.13-dgen"
 
         // Phones: keep the prebuilt wireguard-go libraries for ARM, drop x86.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -71,6 +71,7 @@ android {
             it.inputs.files(fileTree("../scripts") { exclude("**/__pycache__/**") }).withPropertyName("scripts")
             it.inputs.file("../rust/gnosis_vpn-android/tests/protocol.json")
             it.inputs.file("../rust/patches/0001-android-target.patch")
+            it.inputs.file("../rust/gnosis_vpn-exit-node/src/android.rs")
             it.inputs.file("../.github/workflows/release.yml")
             it.inputs.dir("src/main").withPropertyName("mainFiles")
             it.inputs.dir("src/debugRelay").withPropertyName("debugRelayFiles")

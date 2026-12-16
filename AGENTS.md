@@ -426,6 +426,39 @@ Android 14 emulators on DigitalOcean with a Linux 1.4.2 client as the control:
 - **Test traps:** speed-test hosts answer 429 to a shared exit address; the tun may be `tun1`; a fetch
   between disconnect and connect goes around the VPN, so check `ip route get` first.
 
+## Exit mode (experimental, only in `-dgen` builds)
+
+The phone serves other Gnosis VPN clients instead of being one. It lives on the branch `exit-mode`, not on `main`.
+
+- **Switch:** Settings → Experimental → "Exit mode" writes `enabled=true` into `no_backup/gnosis-exit/exit.properties`
+  (`ExitMode.kt`). The first time, `ExitMode.prepare` makes the app's own VPN node the exit (`node_dir`) and copies 100 MB of
+  proving files out of the APK. An exit with its own node has `safe`, `module` and `hopr.id`/`hopr.pass` in that folder instead.
+  **Turning it on puts real wxHOPR into payment channels** (4 of 512 MiB, about 7.5 wxHOPR each).
+- **Never announced** (`announce: false`, refused otherwise): a client needs the exit's node address. In the app: Settings →
+  "Use a private exit" (`PrivateExit.kt`, a `[destinations.private]` block in `gnosis.toml`).
+- **One node, two users, never at once:** the exit uses the VPN node's identity and ticket store. `GnosisTunnel.startCoreOnce`
+  is the one gate for the client core: it refuses while exit mode is on, and waits until the `:exit` process is gone. The other
+  way, `wait_for_node` (Rust) waits for the lock on `tickets.redb`.
+- **`rust/gnosis_vpn-exit-node/`** (`libgvpnexit.so`): hoprd 5.0.9 as a library, unmodified, in the process `:exit`
+  (`ExitService.kt`). hoprd saves its state on SIGTERM and dies of it, so the process is the exit's lifetime. Its
+  `hoprd.cfg.yaml` is the exit OS's with the differences listed at its top. `status.json` is all it tells the app.
+- **`rust/gnosis_vpn-exit-net/`:** what gnosis_vpn-server, the kernel's WireGuard and iptables do on the exit OS, in
+  userspace and without root: the registration API, WireGuard for several clients, and per client a stack (smoltcp) that ends
+  its TCP, UDP and ping flows and carries them on through ordinary sockets. `cargo test` there needs no HOPR code;
+  `examples/serve.rs` serves an ordinary WireGuard client. `policy.rs` decides where clients may go: public IPv4 only, not
+  port 25, not this device, its LAN or the connection's own public address (that is the router, seen from inside), and nothing
+  at all until those are known.
+- **`rust/patches/0002-exit-forwarder-local-targets.patch`:** sessions for the client's built-in target 172.30.0.1 end on
+  loopback ports. An app cannot add that address; the allow list and the payment rules still see what the client named.
+- **The exit's users are not tracked** (owner rule, 2026-12-16): no destination, name lookup, client or amount of traffic may
+  reach the log, the relay or logcat. `ExitMode.logLine` is all the app's log says; the native log filter is closed for every
+  module that sees clients; a crash of `:exit` is logged without its text. Tests: `ExitModeTest`, `what_clients_reach_is_never_logged`.
+- **Build and test:** `scripts/do-build/exit.sh test|android` (about 10 min per ABI here; `rust/exit-Cargo.lock` is the lock
+  file, refresh it with `LOCKED=`), `scripts/exit-proving-files.sh` for the assets. `check-apk.sh` refuses an exit in a version
+  without `-dgen`, and the label without an exit: for an ordinary build remove `jniLibs/*/libgvpnexit.so` and `assets/gnosis-exit`.
+- **Measured** (2026-12-16, Android 14 emulator, official Linux client 1.4.2): 9.8 Mbit/s for 30 min (the rate limit is 10
+  per client), 225 of 225 page loads, 1 percent of pings lost, about 1.5 of 8 CPU cores and 585 MB of memory after the first payment proof.
+
 ## Debug log relay
 
 DEBUG BUILDS ONLY; remove before production. This section covers the implementation; the README
@@ -469,6 +502,8 @@ GitHub pre-release:
 
 1. Bump `versionCode` (+1) and `versionName` (`0.0.N`) in `app/build.gradle.kts`, run the gate,
    commit and push.
+   A build with exit mode is `0.0.N-dgen`, released from the branch `exit-mode` (tag `v0.0.N-dgen`); the workflow then also
+   builds the exit, and title, notes and file names say so.
 2. Push the tag: `git tag v0.0.N && git push origin v0.0.N`. The workflow refuses a tag that
    does not equal `v` + `versionName`, and any `versionName` outside 0.0.x.
 3. It clones `CLIENT_REPO` at `CLIENT_REV` (both read from `scripts/do-build/run.sh`), runs

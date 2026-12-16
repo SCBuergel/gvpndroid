@@ -85,7 +85,7 @@ object GnosisSetup {
     private const val WIREGUARD_CHOSEN = "backend-wireguard"
 
     /** The identity files of the configured network, if the core has created them. */
-    private fun identityDir(context: Context): File? {
+    fun identityDir(context: Context): File? {
         val props = File(context.noBackupFilesDir, "gnosis.properties").takeIf { it.exists() } ?: return null
         val network = Properties().apply { props.inputStream().use { load(it) } }.getProperty("network") ?: return null
         return File(context.noBackupFilesDir, "gnosis/networks/$network").takeIf { File(it, "hopr.id").exists() }

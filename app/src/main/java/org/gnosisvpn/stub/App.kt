@@ -74,6 +74,9 @@ class App : Application() {
         org.gnosisvpn.stub.ui.UiState(prefs.getString("mode", "system") ?: "system") { prefs.edit().putString("mode", it).apply() }.also {
             // DEBUG ONLY. REMOVE BEFORE PRODUCTION (developer log relay).
             it.logRelayOn = DebugLogRelay.available && DebugLogRelay.isOn(this)
+            it.exitMode = ExitMode.isOn(noBackupFilesDir)
+            it.exitAvailable = ExitMode.available(this)
+            it.privateExit = PrivateExit.get(noBackupFilesDir)
         }.also { readBootstrapMode(it) }
     }
 
@@ -110,6 +113,10 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        if (inExitProcess()) {   // the exit (ExitService) and nothing else: no client core, no log relay
+            statusChannel()
+            return
+        }
         org.gnosisvpn.stub.ui.Notifier.channels(this)
         installCrashRecorder()
         // DEBUG ONLY. REMOVE BEFORE PRODUCTION: encrypted log to the developer (every 30 s at first), on by
@@ -118,9 +125,7 @@ class App : Application() {
         store = ConfigStore(this)
         selectBackend()
 
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(TunnelService.CHANNEL, "VPN status", NotificationManager.IMPORTANCE_LOW)
-        )
+        statusChannel()
 
         LogBuffer.log("process started, backend: ${if (usesGnosis) "gnosis" else "wireguard"}")
         GnosisNative.loadError?.let { LogBuffer.log("gnosis core not available: $it") }
@@ -137,12 +142,86 @@ class App : Application() {
             override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
             override fun onActivityDestroyed(a: android.app.Activity) {}
         })
+        if (ExitMode.available(this)) watchExit()
+        // From the background Android may refuse it; opening the app starts it then.
+        runCatching { ExitService.start(this) }.onFailure { LogBuffer.log("exit mode: ${it.javaClass.simpleName}: ${it.message}") }
         idleCore.check()   // a process started in the background (tile, notification, restart)
         try {
             watchNetwork()
         } catch (e: Exception) {
             LogBuffer.log("network watcher unavailable: ${e.javaClass.simpleName}: ${e.message}")
         }
+    }
+
+    private fun statusChannel() = getSystemService(NotificationManager::class.java).createNotificationChannel(
+        NotificationChannel(TunnelService.CHANNEL, "VPN status", NotificationManager.IMPORTANCE_LOW)
+    )
+
+    /** Whether the exit's process is still there: it ends a few seconds after exit mode is turned off. */
+    fun exitProcessRuns() = getSystemService(android.app.ActivityManager::class.java).runningAppProcesses.orEmpty().any { it.processName == "$packageName:exit" }
+
+    /** Logs how the exit is doing when that changes, and otherwise every 10 minutes (ExitMode.logLine: nothing about its users). */
+    private fun watchExit() {
+        val handler = android.os.Handler(mainLooper)
+        var last = ""; var at = 0L
+        handler.post(object : Runnable {
+            override fun run() {
+                if (ExitMode.isOn(noBackupFilesDir)) {
+                    val s = ExitMode.status(noBackupFilesDir)
+                    val key = s.state + s.error
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (key != last || now - at > 600_000) { last = key; at = now; LogBuffer.log(ExitMode.logLine(s)) }
+                } else last = ""
+                handler.postDelayed(this, 15_000)
+            }
+        })
+    }
+
+    private fun inExitProcess() = runCatching { java.io.File("/proc/self/cmdline").readText().substringBefore('\u0000') }.getOrNull() == "$packageName:exit"
+
+    /**
+     * Turns exit mode (ExitMode) on or off. The VPN client and the exit never run together: turning it on needs the VPN
+     * down and stops the core, and turning it off starts the core again. Null if done, otherwise why not, for people.
+     */
+    fun setExitMode(on: Boolean): String? {
+        if (on && !canSwapBackend(tunnel.state)) return "Disconnect first, then switch."
+        if (on && !hasNodeIdentity() && !ExitMode.configured(noBackupFilesDir)) return "Fund your VPN first: the exit uses the same node."
+        if (on && !exitPreparing.compareAndSet(false, true)) return "Already switching…"
+        if (on) {
+            val main = android.os.Handler(mainLooper)
+            Thread {
+                val failed = runCatching { ExitMode.prepare(this) }.exceptionOrNull()
+                main.post {
+                    exitPreparing.set(false)
+                    (failed?.let { "Exit mode: ${it.message}" } ?: if (canSwapBackend(tunnel.state)) switchExitMode(true) else "Disconnect first, then switch.")
+                        ?.let { LogBuffer.log(it); ui.showSnack(it) }
+                }
+            }.start()
+            return null
+        }
+        return switchExitMode(false)
+    }
+
+    /** Adds an unannounced exit by its address, or removes it (null), and restarts the core with it. Null if done, else why not. */
+    fun setPrivateExit(text: String?): String? {
+        if (!canSwapBackend(tunnel.state)) return "Disconnect first."
+        val address = text?.let { PrivateExit.parse(it) ?: return "That is not an exit address (0x and 40 characters)." }
+        PrivateExit.set(noBackupFilesDir, address)
+        LogBuffer.log("private exit ${if (address == null) "removed" else "added"}; restarting the core")
+        ui.privateExit = address
+        restartGnosis()
+        return null
+    }
+
+    private val exitPreparing = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun switchExitMode(on: Boolean): String? {
+        runCatching { ExitMode.set(noBackupFilesDir, on) }.onFailure { return "Could not save: ${it.message}" }
+        LogBuffer.log("exit mode ${if (on) "on" else "off"}")
+        selectBackend()
+        ExitService.start(this)
+        ui.exitMode = on
+        return null
     }
 
     /** Without adb there is no logcat, so keep the last crash in a file and show it on the next start. */
@@ -179,7 +258,8 @@ class App : Application() {
         val fresh = ExitReasons.unseen(exits, prefs.getLong("seen_until", 0))
         for (e in fresh) {
             LogBuffer.log(ExitReasons.describe(e) { fmt.format(java.util.Date(it)) })
-            if (e.reason == ExitReasons.CRASH_NATIVE) {
+            // Not for the exit: a crash's text could carry something of its users (ExitMode.logLine).
+            if (e.reason == ExitReasons.CRASH_NATIVE && infos.first { it.timestamp == e.timestamp }.processName == packageName) {
                 val info = infos.first { it.timestamp == e.timestamp }
                 runCatching { info.traceInputStream?.use { s -> s.readNBytesCompat(512 * 1024) } }.getOrNull()
                     ?.let { ExitReasons.nativeHints(it) }?.forEach { LogBuffer.log("  $it") }

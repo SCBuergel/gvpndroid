@@ -1,0 +1,97 @@
+---
+# The exit's node: hoprd.cfg.yaml of gnosis_vpn-exit_os (image/rootfs/usr/share/gvpn-exit, 70a8db4) with these changes:
+#   1. announce: false, always: the exit's address is never published, and the exit is not registered, so only clients
+#      that were given its node address can use it.
+#   2. no channels to the relays in relay_blocklist (exit.properties).
+#   3. fewer and smaller payment channels (exit.properties: channels, channel_mib). The exit OS opens 8 of 1 GiB and tops
+#      them up, which put 120 wxHOPR of a 121 wxHOPR Safe into channels within minutes.
+#   4. this device's paths, Safe and indexer.
+#   5. everything pays but the registration API and the payment relayer. The exit OS has it the other way round: only
+#      udp:172.30.0.1:51820 pays. A rule matches the target as the client wrote it, so there a host name that resolves to
+#      172.30.0.1 passes the allow list and reaches the VPN for free.
+blokli_url: @BLOKLI_URL@
+hopr:
+  announce: false
+  safe_module:
+    safe_address: "@SAFE@"
+    module_address: "@MODULE@"
+  network:
+    pix:
+      num_ssa_parts: 4096
+      ssa_part_size: 32
+      additional_shares: 79
+      max_ssas_per_request: 3
+    incoming_session_pix:
+      enforce_pix: false
+      max_ssa_delivery_time: 20s
+      max_deposit_wait: 3m
+      max_recovery_time: 2h
+      ssas_per_request: 1
+      max_predeposit_packets: 0
+session_ip_forwarding:
+  target_allow_list:
+    - "172.30.0.1:8000"
+    - "172.30.0.1:51820"
+    - "api.curvy.box:443"
+  session_admission_rules:
+    - target: "tcp:172.30.0.1:8000"
+      enforce_pix: false
+    - target: "tcp:api.curvy.box:443"
+      enforce_pix: false
+    - target: "*"
+      enforce_pix: true
+strategy:
+  allow_recursive: false
+  execution_interval: 15s
+  strategies:
+    - ChannelLifecycle:
+        population:
+          min_open_channels: @CHANNELS@
+          target_open_channels: @CHANNELS@
+        eligibility:
+          require_currently_connected: true
+          min_peer_quality_score: 0.5
+          peer_quality_weight: 0.6
+          ticket_activity_weight: 0.4
+          require_observed_since_start: true
+          allowlist: ~
+          blocklist: [@RELAY_BLOCKLIST@]
+        funding:
+          initial_capacity: "@CHANNEL_MIB@ MiB"
+          topup_capacity: "@CHANNEL_MIB@ MiB"
+          lower_capacity_threshold: "@CHANNEL_LOW_MIB@ MiB"
+          sizing_mode: deterministic
+        proactive_funding:
+          enabled: true
+          safety_margin: 1.5
+          balance_drain_weight: 1.0
+          ticket_index_drain_weight: 1.0
+        closure:
+          close_below_quality_score: 0.3
+          close_when_drained_below: "0 wxHOPR"
+          close_max_concurrent: 2
+        finalizer:
+          enabled: true
+          finalize_max_concurrent: 4
+        restart: {}
+        concurrency:
+          max_concurrent_actions: 4
+        selector: default
+    - AutoRedeeming:
+        minimum_redeem_ticket_value: "1 wei wxHOPR"
+    - Pix:
+        strategy:
+          price_per_byte: "9 000 000 000 wei wxHOPR"
+          max_ssa_allocation: 3 wxHOPR
+          max_spend_per_window: 6 wxHOPR
+          spend_window: 1day
+          deposit_buffer_period: 500ms
+          withdrawal_buffer_period: 500ms
+          pix_recovery_password_env: HOPRD_PASSWORD
+        pool:
+          blokli_url: @BLOKLI_URL@
+          submission: relayer
+          relayer_url: https://api.curvy.box
+          token: 2
+          max_deposit_tracking_time: 3m 20s
+          state_path: @DATA@/curvy-pix.redb

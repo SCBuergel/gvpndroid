@@ -298,6 +298,7 @@ private fun SettingsGeneral(eng: Engine, act: Act, debug: Boolean, extra: Settin
             if (eng.qsTile) Pill("Added", PK.ON, "check") else Btn(BK.TONAL, "Add", { act.go("qsAsk") }, size = BS.SM)
         }
     }
+    if (ui.exitAvailable) ExitModeSetting(ui)
     Text("Logs, for support", style = T.sh, color = p.primaryT, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
     ListGroup {
         Li("Export logs", "Saved to a folder you pick.", "download") { Btn(BK.TEXT, "Export", { act.go("logsExport") }, size = BS.SM) }

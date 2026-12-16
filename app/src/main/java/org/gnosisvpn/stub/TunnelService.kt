@@ -45,7 +45,9 @@ class TunnelService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         goForeground()   // first: startForegroundService requires it even when we stop at once
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val owns = runTunnelCommand(intent?.action, tunnel, prefs.getBoolean(WANTED, false)) {
+        val exitMode = ExitMode.isOn(noBackupFilesDir)   // no VPN then, whoever asks
+        if (exitMode) LogBuffer.log("exit mode is on: no VPN")
+        val owns = !exitMode && runTunnelCommand(intent?.action, tunnel, prefs.getBoolean(WANTED, false)) {
             prefs.edit().putBoolean(WANTED, it).commit()   // read back by a restart after a kill
         }
         if (!owns) {

@@ -52,6 +52,12 @@ class UiState(initialMode: String, private val saveMode: (String) -> Unit) {
     /** Bootstrap mode (BootstrapMode): shown only when the config has bootstrap nodes. */
     var bootstrapAvailable by mutableStateOf(false)
     var bootstrapOn by mutableStateOf(false)
+    /** Exit mode (ExitMode, experimental): the app shows the exit instead of the VPN. */
+    var exitMode by mutableStateOf(false)
+    /** Whether this build has it (-dgen). */
+    var exitAvailable by mutableStateOf(false)
+    /** The address of an unannounced exit added by hand (PrivateExit). */
+    var privateExit by mutableStateOf<String?>(null)
     fun changeMode(m: String) { mode = m; saveMode(m) }
     fun showSnack(msg: String) { snack = msg; snackSeq++ }
     /** Seq of the last snack handed to a snackbar host; this state outlives the activity. */
@@ -87,7 +93,8 @@ fun GnosisApp(eng: Engine, ui: UiState, debug: Boolean, extra: SettingsExtra, op
         Column(Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         // DEBUG ONLY. REMOVE BEFORE PRODUCTION: says on every screen that the log goes to the developer.
         if (DebugLogRelay.available) DebugLogBar(ui)
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        if (ui.exitMode) Box(Modifier.weight(1f).fillMaxWidth()) { ExitScreen { org.gnosisvpn.stub.App.instance.setExitMode(false)?.let(ui::showSnack) } }
+        else Box(Modifier.weight(1f).fillMaxWidth()) {
             val base = when { eng.fail != null -> "fail"; eng.gate -> "gate"; eng.syncT != null -> "sync"; else -> "home" }
             AnimatedContent(base, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(150)) }, label = "base") { b ->
                 when (b) {

@@ -55,6 +55,32 @@ A second backend, plain WireGuard to a fixed server, sits behind the same interf
 to tell Android VPN problems apart from HOPR problems; the UI does not depend on which backend
 runs.
 
+
+## Exit mode (only in `-dgen` builds, experimental)
+
+A `-dgen` build can also turn the phone into a VPN **exit**: other people's VPN traffic then leaves through the phone's
+internet connection, under its IP address. It is off by default and under Settings → Experimental.
+
+- **The exit is not announced.** Only someone with its address can use it: share it from the exit screen (QR code, Copy,
+  Share). Whoever has the address can use the exit, and you cannot take it back from one person.
+- **On the other phone** (also a `-dgen` build, with its own funded node): Settings → Experimental → Use a private exit. Then
+  pick "Private exit" under Locations.
+- **On Linux:** add this to `/etc/gnosisvpn/config.toml` and restart the service:
+
+  ```toml
+  [destinations.private]
+  address = "0x…"          # the exit's address
+  path = { hops = 1 }
+  ```
+- **What it costs:** turning it on moves about 30 wxHOPR of the VPN balance into payment channels (four of 7.5). The exit
+  spends from them to send traffic back to its clients, and earns wxHOPR when they pay. It also uses the phone's data plan and
+  battery. While it is on, the phone's own VPN is off.
+- **The exit's users are not tracked.** Neither APK records where their traffic goes, their name lookups, who they are or how
+  much they use. The log of the logging build says only that the exit runs, how many nodes it reaches, its balance and errors.
+- Clients cannot reach the phone, its local network or its router, and cannot send mail through it (port 25). The router is
+  recognised by the connection's public address, which the app checks every minute: after the line gets a new one, the router
+  could be reached for up to that long.
+
 ## Trying it out
 
 You need an Android 8.0+ phone (64-bit ARM for the Gnosis backend; 32-bit ARM phones get only
