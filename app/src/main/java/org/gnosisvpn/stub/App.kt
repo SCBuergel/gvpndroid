@@ -157,6 +157,17 @@ class App : Application() {
         NotificationChannel(TunnelService.CHANNEL, "VPN status", NotificationManager.IMPORTANCE_LOW)
     )
 
+    /**
+     * Ends this process and comes back: the screen if it is open, and the VPN if it was wanted (TunnelService is START_STICKY
+     * and keeps what was wanted, as after Android killed the process).
+     */
+    fun restartProcess() {
+        DebugLogRelay.sendNow {}
+        Thread.sleep(3_000)   // the log's last lines
+        activity?.let { a -> a.startActivity(android.content.Intent.makeRestartActivityTask(ComponentName(a, a.javaClass))) }
+        android.os.Process.killProcess(android.os.Process.myPid())
+    }
+
     /** Whether the exit's process is still there: it ends a few seconds after exit mode is turned off. */
     fun exitProcessRuns() = getSystemService(android.app.ActivityManager::class.java).runningAppProcesses.orEmpty().any { it.processName == "$packageName:exit" }
 

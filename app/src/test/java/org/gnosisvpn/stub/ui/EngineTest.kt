@@ -267,12 +267,23 @@ class GnosisEngineTest {
         assertTrue("balance empty", h.notes.any { it.rule == "u5" })
         assertEquals("Add data", e.moments().first().btns?.first()?.first)
         tn.wallet = wallet("27"); e.tick()
+        assertTrue("the balance is there at once", e.balance > e.chunk)
+        var secs = 0; while (h.notes.none { it.rule == "n8" } && secs < 60) { e.tick(); secs++ }   // sure that it is no closed channel (TopUps)
         val paid = h.notes.last { it.rule == "n8" }
         assertTrue(paid.body, paid.body.startsWith("3 GB added"))
         assertEquals("Payment received.", e.flash?.lead)
         // Usage: what the wallet holds, per token; nothing is missing, so no amount to send
         assertNull(e.fundingAmounts())
         assertTrue(e.fundingNeeds()[0].second.contains("you have 27"))
+    }
+
+    /** The owner's phone, 2026-12-16: two closed channels gave 30 wxHOPR back, and the app said "Payment received". */
+    @Test fun moneyFromAClosedChannelIsNoPayment() {
+        val (tn, e, h) = setup()
+        tn.phase = "running"; tn.locations = listOf(ger()); tn.wallet = wallet("112.2").copy(inChannels = java.math.BigDecimal("195")); e.tick()
+        tn.wallet = wallet("142.2").copy(inChannels = java.math.BigDecimal("195")); repeat(20) { e.tick() }
+        tn.wallet = wallet("142.2").copy(inChannels = java.math.BigDecimal("165")); repeat(120) { e.tick() }
+        assertTrue(h.notes.toString(), h.notes.none { it.rule == "n8" })
     }
 
     @Test fun timeLeftIsTheCoresEstimateOnly() {

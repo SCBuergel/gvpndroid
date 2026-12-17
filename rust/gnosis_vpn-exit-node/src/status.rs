@@ -9,6 +9,9 @@ use gnosis_vpn_exit_net::wg::{PeerState, Server};
 use hoprd::config::HoprdConfig;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::mpsc::UnboundedReceiver;
+
+use crate::ledger::{Channel, Ledger, Money, Reading, amount, now};
 
 pub const FILE: &str = "status.json";
 const EVERY: Duration = Duration::from_secs(3);
@@ -75,14 +78,36 @@ impl Rest {
     }
 }
 
-pub async fn report(home: PathBuf, server: Arc<Server>, rest: Rest, slots: u8) {
+/// The node's balances and channels, for the ledger; None if one of them cannot be read.
+async fn reading(rest: &Rest) -> Option<(Reading, Value)> {
+    let (balances, channels) = tokio::join!(rest.get("account/balances"), rest.get("channels"));
+    let balances = balances?;
+    let channels = channels?["outgoing"]
+        .as_array()?
+        .iter()
+        .map(|c| {
+            let closing = !c["status"].as_str()?.to_lowercase().contains("open");
+            Some((c["peerAddress"].as_str()?.to_owned(), Channel { balance: amount(c["balance"].as_str()?)?, closing }))
+        })
+        .collect::<Option<_>>()?;
+    Some((Reading { safe: amount(balances["safeHopr"].as_str()?)?, channels }, balances))
+}
+
+pub async fn report(home: PathBuf, server: Arc<Server>, rest: Rest, slots: u8, mut ledger: Ledger, mut revenue: UnboundedReceiver<Money>) {
     let started = Instant::now();
     let mut node = json!({});
     let mut round = 0u32;
+    let mut before = (Instant::now(), 0u64, 0u64);
     loop {
+        while let Ok(money) = revenue.try_recv() {
+            ledger.revenue(now(), money);
+        }
         if round.is_multiple_of(5) {
-            let (addresses, balances, connected) =
-                tokio::join!(rest.get("account/addresses"), rest.get("account/balances"), rest.get("network/connected"));
+            let (addresses, connected, money) = tokio::join!(rest.get("account/addresses"), rest.get("network/connected"), reading(&rest));
+            let balances = money.map(|(reading, balances)| {
+                ledger.reading(now(), reading);
+                balances
+            });
             node = json!({
                 "up": addresses.is_some(),
                 "address": addresses.as_ref().and_then(|a| a.get("native")),
@@ -94,6 +119,10 @@ pub async fn report(home: PathBuf, server: Arc<Server>, rest: Rest, slots: u8) {
         let all = server.all();
         let sum = |f: fn(&gnosis_vpn_exit_net::wg::Peer) -> u64| all.iter().map(|p| f(p)).sum::<u64>();
         let up = node["up"] == true;
+        let (from, to) = (server.from_clients.load(Relaxed), server.to_clients.load(Relaxed));
+        let rate = |new: u64, old: u64| (new.saturating_sub(old) as f64 * 8.0 / before.0.elapsed().as_secs_f64().max(0.1)) as u64;
+        let rates = (rate(from, before.1), rate(to, before.2));
+        before = (Instant::now(), from, to);
         write(
             &home,
             &json!({
@@ -105,8 +134,11 @@ pub async fn report(home: PathBuf, server: Arc<Server>, rest: Rest, slots: u8) {
                 "registered": all.len(),
                 "connected": all.iter().filter(|p| p.state() == PeerState::Connected).count(),
                 "flows": sum(|p| p.flows.load(Relaxed)),
-                "bytes_from_clients": server.from_clients.load(Relaxed),
-                "bytes_to_clients": server.to_clients.load(Relaxed),
+                "bytes_from_clients": from,
+                "bytes_to_clients": to,
+                "bps_from_clients": rates.0,
+                "bps_to_clients": rates.1,
+                "money": ledger.json(now()),
             }),
         );
         tokio::time::sleep(EVERY).await;

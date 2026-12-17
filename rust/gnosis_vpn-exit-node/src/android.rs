@@ -45,12 +45,14 @@ impl Drop for Logcat {
 /// `init(context)`, once, before `run`: the log, and the JVM and Context for DNS and for the certificate verifier.
 #[jni::jni_mangle("org.gnosisvpn.stub.ExitNative")]
 pub fn init<'l>(mut env: EnvUnowned<'l>, _class: JClass<'l>, context: JObject<'l>) {
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::new(FILTER))
+    use tracing_subscriber::prelude::*;
+    let log = tracing_subscriber::fmt::layer()
         .without_time()
         .with_ansi(false)
         .with_writer(|| Logcat(Vec::new()))
-        .try_init();
+        .with_filter(tracing_subscriber::EnvFilter::new(FILTER));
+    // the operator's revenue: amounts only, kept on the phone (ledger.rs), never logged
+    let _ = tracing_subscriber::registry().with(log).with(crate::Revenue.with_filter(crate::revenue_filter())).try_init();
     // A panic ends the process (hoprd's profile); its message would go to stderr, which Android discards.
     std::panic::set_hook(Box::new(|panic| {
         // where, not what: a message can carry data

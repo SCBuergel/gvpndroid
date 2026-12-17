@@ -51,6 +51,8 @@ interface Tunnel {
         val trafficLevel: Level, val gasLevel: Level, val trafficDeficit: java.math.BigDecimal? = null, val gasDeficit: java.math.BigDecimal? = null,
         /** [traffic] as data at the backend's price, if it has a fixed one. */
         val dataBytes: Long? = null,
+        /** In payment channels, open or closing; null if unknown. */
+        val inChannels: java.math.BigDecimal? = null,
     )
     enum class Level { GOOD, LOW, EMPTY }
 

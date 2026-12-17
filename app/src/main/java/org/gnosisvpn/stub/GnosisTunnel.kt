@@ -305,7 +305,15 @@ class GnosisTunnel(private val context: Context) : Tunnel {
             // Only this (synchronized) method starts cores, and a refused start uses no number.
             coreGeneration = GnosisNative.coreGeneration() + 1
             val err = GnosisNative.startCore(data.path, cache.path, config, blokli, network, mode) ?: break
-            if (err != "core already running" || waited >= 20_000) throw startCoreError(err)
+            when (CoreStart.next(err, waited)) {
+                CoreStart.Next.RETRY -> {}
+                CoreStart.Next.FAIL -> throw startCoreError(err)
+                CoreStart.Next.NEW_PROCESS -> {
+                    LogBuffer.log("gnosis: the last node never stopped; restarting the app's process")
+                    app?.restartProcess()
+                    throw startCoreError(err)
+                }
+            }
             Thread.sleep(1_000)
             waited += 1_000
         }

@@ -73,12 +73,31 @@ object ExitMode {
         val part = File(f.path + ".part")
         part.writeText((listOf("enabled=$on") + rest).joinToString("\n", postfix = "\n"))
         check(part.renameTo(f)) { "could not write ${f.name}" }
+        File(home(noBackup), "network-start").delete()
     }
 
     data class Status(
         val state: String, val error: String? = null, val uptimeS: Long = 0, val address: String? = null,
         val balance: String? = null, val peers: Int? = null, val connected: Int = 0, val slots: Int = 0, val bytes: Long = 0,
+        /** Whether clients are let through: not before the exit knows its own public address. */
+        val open: Boolean = true, val gas: Double? = null, val upBps: Long = 0, val downBps: Long = 0, val money: Money? = null,
     )
+
+    /** The operator's books (rust/gnosis_vpn-exit-node/src/ledger.rs), in wxHOPR. Shown on the exit's screen, never logged. */
+    data class Money(
+        val safe: Double, val inChannels: Double, val closing: Double,
+        /** Paid by clients for data they still use; collected when it is used up. */
+        val waiting: Double,
+        val since: Long, val earned: Double, val relayPaid: Double, val earnedDay: Double, val relayPaidDay: Double,
+        val channels: List<Channel>, val entries: List<Entry>,
+    ) {
+        val total get() = safe + inChannels + closing
+    }
+
+    data class Channel(val peer: String, val balance: Double, val closing: Boolean)
+
+    /** [kind]: earned, deposit, relay_paid, opened, funded, closing, closed, received, sent. [t]: seconds since 1970. */
+    data class Entry(val t: Long, val kind: String, val amount: Double, val peer: String?)
 
     /** What the exit last wrote; "starting" when there is nothing, or nothing new for [STALE_MS] (its process is gone). */
     fun status(noBackup: File, now: Long = System.currentTimeMillis()): Status {
@@ -100,6 +119,11 @@ object ExitMode {
             connected = o.optInt("connected"),
             slots = o.optInt("slots"),
             bytes = o.optLong("bytes_from_clients") + o.optLong("bytes_to_clients"),
+            open = o.optBoolean("open", true),
+            gas = node?.optJSONObject("balances")?.optString("native")?.substringBefore(' ')?.toDoubleOrNull(),
+            // "down" is what clients download
+            downBps = o.optLong("bps_to_clients"), upBps = o.optLong("bps_from_clients"),
+            money = o.optJSONObject("money")?.let(::money),
         )
     }
 
@@ -107,6 +131,26 @@ object ExitMode {
     private fun shortAmount(text: String): String? {
         val (value, unit) = text.split(' ').takeIf { it.size == 2 } ?: return null
         return value.toBigDecimalOrNull()?.setScale(2, java.math.RoundingMode.DOWN)?.let { "$it $unit" }
+    }
+
+    private fun money(m: JSONObject) = Money(
+        safe = m.optDouble("safe", 0.0), inChannels = m.optDouble("in_channels", 0.0), closing = m.optDouble("closing", 0.0),
+        waiting = m.optDouble("waiting", 0.0), since = m.optLong("since"), earned = m.optDouble("earned", 0.0), relayPaid = m.optDouble("relay_paid", 0.0),
+        earnedDay = m.optDouble("earned_24h", 0.0), relayPaidDay = m.optDouble("relay_paid_24h", 0.0),
+        channels = m.optJSONArray("channels")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { Channel(it.optString("peer"), it.optDouble("balance", 0.0), it.optBoolean("closing")) } }.orEmpty(),
+        entries = m.optJSONArray("entries")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { Entry(it.optLong("t"), it.optString("kind"), it.optDouble("amount", 0.0), it.optString("peer").ifEmpty { null }) } }.orEmpty(),
+    )
+
+    /**
+     * What this app has moved over the phone's connections since the exit was turned on: much more than its clients' traffic,
+     * because HOPR adds its own. [now] is the app's counter (TrafficStats, since boot); the first value is kept as the start.
+     */
+    fun networkUse(noBackup: File, now: Long): Long? {
+        if (now < 0) return null
+        val f = File(home(noBackup), "network-start")
+        val start = runCatching { f.readText().trim().toLong() }.getOrNull()
+        if (start == null || start > now) { runCatching { f.writeText(now.toString()) }; return 0 }
+        return now - start
     }
 
     private const val STALE_MS = 20_000L

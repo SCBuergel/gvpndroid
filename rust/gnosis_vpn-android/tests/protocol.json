@@ -469,5 +469,113 @@
     }
    }
   }
+ },
+ "_comment_balance_available": "A balance reply of client 1.4.2 with channels (addresses made up). stake: wei; peer_allocations holds closing channels too.",
+ "balance_available": {
+  "type": "balance",
+  "data": {
+   "type": "available",
+   "node": "9702692222888611",
+   "safe": "39699999998918175690",
+   "channels_out": [
+    {
+     "address": "0x0000000000000000000000000000000000000001",
+     "balance": "15000000000185455596",
+     "matched_exit": null
+    },
+    {
+     "address": "0x0000000000000000000000000000000000000002",
+     "balance": "15000000000185455596",
+     "matched_exit": null
+    },
+    {
+     "address": "0x0000000000000000000000000000000000000003",
+     "balance": "22500000000278183394",
+     "matched_exit": null
+    },
+    {
+     "address": "0x0000000000000000000000000000000000000004",
+     "balance": "15000000000185455596",
+     "matched_exit": null
+    }
+   ],
+   "info": {
+    "node_address": "0x0000000000000000000000000000000000000005",
+    "node_peer_id": "12D3KooW9tJMax94Lrqw7Y5Qw36viGQAS2gTEPQ5Wg1vTk7xPfQs",
+    "safe_address": "0x0000000000000000000000000000000000000006"
+   },
+   "capacity_allocations": {
+    "peer_allocations": {
+     "0x0000000000000000000000000000000000000003": {
+      "stake": "22500000000278183394",
+      "expected_messages": 3472222,
+      "min_guaranteed_messages": 2,
+      "byte_capacity": 5041666344
+     },
+     "0x0000000000000000000000000000000000000004": {
+      "stake": "15000000000185455596",
+      "expected_messages": 2314814,
+      "min_guaranteed_messages": 1,
+      "byte_capacity": 3361109928
+     },
+     "0x0000000000000000000000000000000000000002": {
+      "stake": "15000000000185455596",
+      "expected_messages": 2314814,
+      "min_guaranteed_messages": 1,
+      "byte_capacity": 3361109928
+     },
+     "0x0000000000000000000000000000000000000001": {
+      "stake": "15000000000185455596",
+      "expected_messages": 2314814,
+      "min_guaranteed_messages": 1,
+      "byte_capacity": 3361109928
+     }
+    },
+    "node": {
+     "stake": "0",
+     "expected_messages": 0,
+     "min_guaranteed_messages": 0,
+     "byte_capacity": 0
+    },
+    "safe": {
+     "stake": "39699999998918175690",
+     "expected_messages": 6126543,
+     "min_guaranteed_messages": 5,
+     "byte_capacity": 8895740436
+    },
+    "exit_traffic": {
+     "stake": "31667914397973828777",
+     "byte_capacity": 7095957362,
+     "bytes_from_exits": 3518657155,
+     "total_bytes_at_pix_price": 15429768266,
+     "price_per_byte": "9000000000"
+    }
+   },
+   "ideal_balance": {
+    "wxhopr": "120000000001483644768",
+    "xdai": "5000000000000000",
+    "channel_stakes": "120000000001483644768",
+    "pix_pool": "0",
+    "fee_to_start": "0",
+    "txs_to_start": 0,
+    "xdai_fee_per_tx": "500000000000000",
+    "topup_headroom": "0",
+    "pix_top_up": "35350000000000000000",
+    "pix_min_available": "6000000000000000000"
+   },
+   "funding_status": {
+    "traffic": {
+     "type": "good"
+    },
+    "gas": {
+     "type": "good"
+    },
+    "wxhopr_deficit": null,
+    "xdai_deficit": null,
+    "refill_shortfall": null
+   },
+   "pix_pool": "31667914397973828777",
+   "pix_reserved": "35350000000000000000"
+  }
  }
 }

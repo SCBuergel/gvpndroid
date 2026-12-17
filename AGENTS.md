@@ -259,6 +259,10 @@ adb logcat -s GnosisUi    # "screen F2 Auto: Current Best Location", "notify u4 
     or none has a route (also when the config has one exit only), the core is restarted (R11-2), which
     costs a new chunk. Then it waits 6, 12, 24 and 30 min. The tun
     stays, and these restarts neither count towards `CoreExit.MAX_RESTARTS` nor give up.
+  - **A core's end does not always end its node.** After a final connection error the core exits ("restarting connection
+    worker process"), which on the desktop ends the process. In the app a task of the old node may live on and keep
+    `tickets.redb` locked; every later core then failed with "Database already open" (2026-12-16). `startCore` now checks the
+    lock first, and after 30 s the app restarts its process (`CoreStart.kt`, `App.restartProcess`).
   - **The node runs on libp2p 0.57 (#1146)**, with new hoprnet, edgli and neptun revisions.
 
   What the bump from `1eb6e6ec` (0.0.9) changed for us:

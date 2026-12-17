@@ -14,6 +14,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
+import org.gnosisvpn.stub.ui.wx
 
 /**
  * Runs the exit (exit mode, [ExitMode]) in the `:exit` process, as a foreground service: Android blocks the network of a
@@ -30,7 +31,9 @@ class ExitService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         goForeground()   // first: startForegroundService requires it even when we stop at once
         if (!ExitMode.isOn(noBackupFilesDir)) { end(); return START_NOT_STICKY }
-        if (!started) { started = true; holdAwake(); Thread(::serve, "exit").start(); handler.post(refresh) }
+        // Turned on again while this process still ends: the node starts once per process. Android starts the service anew
+        // in the next one (START_STICKY).
+        if (!started && !ending) { started = true; holdAwake(); Thread(::serve, "exit").start(); handler.post(refresh) }
         return START_STICKY
     }
 
@@ -48,6 +51,7 @@ class ExitService : Service() {
 
     /** Turned off: the notification goes first, then the process, through the node's own shutdown. */
     private fun end() {
+        ending = true
         handler.removeCallbacks(refresh)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -88,7 +92,7 @@ class ExitService : Service() {
             .setSmallIcon(R.drawable.ic_owl).setColor(getColor(R.color.brand_pink))
             .setContentTitle("Exit mode is on")
             .setContentText(when (s.state) {
-                "running" -> "${s.connected} of ${s.slots} clients connected"
+                "running" -> "${s.connected} of ${s.slots} clients connected" + (s.money?.let { " · ${wx(it.earned)} earned" } ?: "")
                 "failed" -> "Not running: ${s.error}"
                 else -> "Starting…"
             })
@@ -97,6 +101,8 @@ class ExitService : Service() {
 
     companion object {
         private const val TAG = "gvpnexit"
+        /** This process is on its way out; a new instance of the service in it must not start the node again. */
+        @Volatile private var ending = false
         private const val NOTIFICATION_ID = 2
         private const val REFRESH_MS = 5_000L
         private const val RETRY_MS = 30_000L

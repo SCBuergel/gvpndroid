@@ -368,6 +368,9 @@ object GnosisProtocol {
             traffic = token(d.optString("safe")), gas = token(d.optString("node")),
             trafficLevel = level("traffic"), gasLevel = level("gas"),
             trafficDeficit = opt(fs, "wxhopr_deficit"), gasDeficit = opt(fs, "xdai_deficit"),
+            inChannels = d.optJSONObject("capacity_allocations")?.optJSONObject("peer_allocations")?.let { p ->
+                p.keys().asSequence().map { token(p.getJSONObject(it).optString("stake")) }.fold(java.math.BigDecimal.ZERO, java.math.BigDecimal::add)
+            },
         )
     }
 

@@ -76,4 +76,32 @@ class ExitModeTest {
         val service = File("src/main/java/org/gnosisvpn/stub/TunnelService.kt").readText()
         assertTrue(service.contains("val owns = !exitMode && runTunnelCommand("))
     }
+
+    /** status.json as rust/gnosis_vpn-exit-node writes it (ledger.rs, status.rs). */
+    private val books = """{"state":"running","uptime_s":61,"open":true,"node":{"up":true,"address":"0xE6","balances":{"safeHopr":"163.12 wxHOPR","native":"0.0098 xDai"},"peers":31},
+        "slots":5,"connected":1,"bytes_from_clients":10,"bytes_to_clients":32,"bps_from_clients":100000,"bps_to_clients":9500000,
+        "money":{"safe":163.12,"in_channels":52.5,"closing":15.0,"waiting":5.94,"since":1797461000,"earned":5.88,"relay_paid":0.75,"earned_24h":5.88,"relay_paid_24h":0.75,
+        "channels":[{"peer":"0x00000000000000000000000000000000000000aa","balance":7.5,"closing":false},{"peer":"0x00000000000000000000000000000000000000bb","balance":15.0,"closing":true}],
+        "entries":[{"t":1797461600,"kind":"earned","amount":5.88},{"t":1797461500,"kind":"relay_paid","amount":0.75,"peer":"0x00000000000000000000000000000000000000aa"}]}}"""
+
+    @Test fun readsTheOperatorsBooks() {
+        val s = ExitMode.parse(books); val m = s.money!!
+        assertEquals(listOf(163.12, 52.5, 15.0, 5.94, 5.88, 0.75), listOf(m.safe, m.inChannels, m.closing, m.waiting, m.earned, m.relayPaid))
+        assertEquals(230.62, m.total, 1e-9); assertEquals(0.0098, s.gas!!, 1e-9)
+        assertEquals(9_500_000L to 100_000L, s.downBps to s.upBps)
+        assertEquals(listOf(false, true), m.channels.map { it.closing })
+        assertEquals(ExitMode.Entry(1797461600, "earned", 5.88, null), m.entries[0])
+        assertEquals("0x00000000000000000000000000000000000000aa", m.entries[1].peer)
+        assertEquals(null, ExitMode.parse("""{"state":"starting"}""").money)
+    }
+
+    @Test fun theBooksStayOnThePhone() = assertEquals("exit mode: running, 31 nodes in reach, balance 163.12 wxHOPR", ExitMode.logLine(ExitMode.parse(books)))
+
+    @Test fun networkUseCountsFromTheSwitchAndSurvivesAReboot() {
+        config("enabled=true\n")
+        assertEquals(0L, ExitMode.networkUse(dir, 5_000)); assertEquals(2_000L, ExitMode.networkUse(dir, 7_000))
+        assertEquals("the phone restarted, its counter began anew", 0L, ExitMode.networkUse(dir, 100)); assertEquals(50L, ExitMode.networkUse(dir, 150))
+        assertEquals("not supported", null, ExitMode.networkUse(dir, -1))
+        ExitMode.set(dir, true); assertEquals("switched on again", 0L, ExitMode.networkUse(dir, 900))
+    }
 }

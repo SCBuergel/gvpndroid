@@ -22,6 +22,15 @@ class GnosisProtocolTest {
         assertEquals(JSONObject(commands.getString("quick_probe")).toMap(), JSONObject(GnosisProtocol.quickProbe("gvpn-ger-1-j9os")).toMap())
     }
 
+    /** The wallet knows what is in channels, closing ones too: money coming back from there is no payment (TopUps). */
+    @Test
+    fun walletFromARealBalance() {
+        val w = GnosisProtocol.wallet(fixture.getJSONObject("balance_available").toString())!!
+        assertEquals("39.69", w.traffic.setScale(2, java.math.RoundingMode.DOWN).toPlainString())
+        assertEquals("67.5", w.inChannels!!.setScale(1, java.math.RoundingMode.DOWN).toPlainString())
+        assertNull(GnosisProtocol.wallet("""{"type":"balance","data":{"type":"available","safe":"1","node":"1"}}""")!!.inChannels)
+    }
+
     /** An exit pinned in the config (lab exit) has no name: show its id, never the text "null". */
     @Test
     fun aPinnedExitWithoutANameShowsItsId() {

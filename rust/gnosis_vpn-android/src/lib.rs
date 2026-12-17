@@ -415,6 +415,9 @@ fn start_core(
     mode: gnosis_vpn_ipc::Mode,
 ) -> Result<(), String> {
     logcat::init();
+    if !node_released(&data.join("networks").join(&network).join("tickets.redb")) {
+        return Err(NODE_STOPPING.into());
+    }
     if STARTED.swap(true, Ordering::SeqCst) {
         return Err("core already running".into());
     }
@@ -425,6 +428,18 @@ fn start_core(
         STARTED.store(false, Ordering::SeqCst);
     }
     result
+}
+
+/// `startCore`'s answer while an earlier node still has its ticket store open; Kotlin knows the text (CoreStart.kt).
+const NODE_STOPPING: &str = "the last node is still stopping";
+
+/// Whether nobody has the node's ticket store open. A core that gave up leaves its node to its last tasks; the desktop ends
+/// the worker process then, but here a task that never ends would keep the store, and every later core would fail with
+/// "Database already open". redb holds the same lock (flock), and it counts between two opens of one process too.
+fn node_released(tickets: &std::path::Path) -> bool {
+    use rustix::fs::{FlockOperation, flock};
+    // no store yet: a node that never ran. Closing the file gives the lock back.
+    std::fs::File::open(tickets).map_or(true, |f| flock(&f, FlockOperation::NonBlockingLockExclusive).is_ok())
 }
 
 /// Sets a process environment variable the core reads, but only before the tokio runtime (and
@@ -687,6 +702,20 @@ mod tests {
     use gnosis_vpn_lib::command::WorkerCommand;
     use serde_json::Value;
 
+    #[test]
+    fn a_node_that_still_has_its_store_open_is_noticed() {
+        use rustix::fs::{FlockOperation, flock};
+        let file = std::env::temp_dir().join(format!("gvpndroid-tickets-{}.redb", std::process::id()));
+        assert!(crate::node_released(&file), "no store yet");
+        let held = std::fs::File::create(&file).unwrap();
+        assert!(crate::node_released(&file));
+        flock(&held, FlockOperation::LockExclusive).unwrap();
+        assert!(!crate::node_released(&file));
+        drop(held);
+        assert!(crate::node_released(&file) && crate::node_released(&file), "asking keeps no lock");
+        std::fs::remove_file(&file).unwrap();
+    }
+
     /// The app's mode strings (GnosisTunnel, gnosis.properties `mode`) are the IPC mode names.
     #[test]
     fn mode_names_are_the_ipc_ones() {
@@ -795,6 +824,16 @@ mod tests {
         assert_eq!(conn["pix"]["empty_in"], 1800000);
         assert!(conn["pix"]["cost"].is_string());
         assert_eq!(conn["wg_stats"]["current"]["rx_bytes"], 9000);
+    }
+
+    /// GnosisProtocol.wallet sums the channel stakes, to tell a closed channel's money from a payment (TopUps).
+    #[test]
+    fn balance_sample_is_a_response() {
+        let parsed: Response = serde_json::from_value(fixture()["balance_available"].clone()).expect("a balance Response");
+        let data = &serde_json::to_value(parsed).unwrap()["data"];
+        assert_eq!((data["type"].as_str(), data["safe"].as_str()), (Some("available"), Some("39699999998918175690")));
+        let stakes = data["capacity_allocations"]["peer_allocations"].as_object().unwrap();
+        assert!(stakes.len() == 4 && stakes.values().all(|c| c["stake"].is_string()));
     }
 
     /// The route-health phases GnosisProtocol.health and whyNot tell apart (IPC v10).

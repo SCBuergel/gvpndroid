@@ -32,7 +32,13 @@ cd "$S"
 export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_STRIP=${STRIP:-true}
 # hoprd's release profile aborts on a panic: the process ends, says where in status.json, and Android starts it again
 case ${1:?test, linux or android} in
-test) cargo test ${LOCKED---locked} --release -p gnosis_vpn-exit-net -p gnosis_vpn-exit-node ;;
+test)
+    # the two log events the ledger reads the revenue from (gnosis_vpn-exit-node/src/ledger.rs)
+    cargo fetch ${LOCKED---locked} -q
+    h=${CARGO_HOME:-$HOME/.cargo}
+    grep -rqF '"swept a Curvy PIX allocation"' "$h"/registry/src/*/hopr-strategy-13.0.0/src/pix/pools/curvy/mod.rs
+    grep -rqF '"ssa deposit confirmed"' "$h"/git/checkouts/hoprnet-*/e884807/transport/session/src/manager.rs
+    cargo test ${LOCKED---locked} --release -p gnosis_vpn-exit-net -p gnosis_vpn-exit-node ;;
 linux) cargo build ${LOCKED---locked} --release -p gnosis_vpn-exit-node --bin gvpn-exit; cp target/release/gvpn-exit "$WORK/out/" ;;
 android)
     rustup target add x86_64-linux-android aarch64-linux-android >/dev/null 2>&1   # for the toolchain hoprd pins

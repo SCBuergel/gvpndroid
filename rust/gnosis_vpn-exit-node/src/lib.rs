@@ -12,6 +12,7 @@
 
 #[cfg(target_os = "android")]
 mod android;
+mod ledger;
 mod settings;
 mod status;
 
@@ -30,6 +31,7 @@ use hoprd::config::HoprdConfig;
 use validator::Validate;
 
 pub use settings::Settings;
+pub use ledger::{Revenue, revenue_filter};
 pub use status::FILE as STATUS_FILE;
 
 /// The session targets built into the Gnosis VPN client.
@@ -66,8 +68,15 @@ fn start(home: &Path, proving_files: &Path) -> anyhow::Result<()> {
         proving_files.display()
     );
 
+    // hoprd keeps its copy of the chain in temporary files. Rust's own choice on Android, where TMPDIR is not set (as under
+    // ARM translation), is a folder no app may write to. What an earlier process left there goes.
+    let tmp = home.join("tmp");
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp)?;
+
     // SAFETY: nothing else runs in this process yet that reads the environment.
     unsafe {
+        std::env::set_var("TMPDIR", &tmp);
         std::env::set_var("HOPRD_PASSWORD", &password);
         std::env::set_var("CURVY_ZK_KEYS_DIR", proving_files);
     }
@@ -94,7 +103,7 @@ fn start(home: &Path, proving_files: &Path) -> anyhow::Result<()> {
         tokio::spawn(network.policy.clone().watch(Arc::new(|| Box::pin(public_ip()))));
         let net = ExitNet::start(network).await.context("exit network")?;
         hopr_session_server_forwarder::set_local_targets(vec![(API_TARGET.into(), net.api), (WG_TARGET.into(), net.wg)]);
-        tokio::spawn(status::report(home.to_owned(), net.server.clone(), rest, settings.slots));
+        tokio::spawn(status::report(home.to_owned(), net.server.clone(), rest, settings.slots, ledger::Ledger::open(&data), ledger::listen()));
         hoprd::main_inner(cfg, keys).await
     })
 }

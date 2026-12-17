@@ -18,7 +18,8 @@ import kotlin.math.roundToInt
  * - The session: connect phases, connected, reconnecting and stalls, and the data bought for it in
  *   chunks (PIX): data left, renewals, payments pending or failed. The core renews by itself.
  * - The wallet: the Safe's wxHOPR (shown as data at the configured price) and the node's xDAI, with
- *   the core's own low/empty levels; a balance that goes up is a payment received.
+ *   the core's own low/empty levels; a balance that goes up is a payment received, unless it is the node's own money
+ *   coming back from a closed channel (TopUps).
  * - Lockdown, as Android reports it to the running VpnService.
  *
  * No value here is simulated: what the core does not report is not shown.
@@ -38,6 +39,7 @@ class GnosisEngine(private val tunnel: () -> Tunnel, private val prefs: SharedPr
     private var lastState: Tunnel.State? = null
     private var lastIds = ""
     private var wallet: Tunnel.Wallet? = null
+    private var topUps = TopUps()
     private var session: Tunnel.Session? = null
     /** The user stopped a live tunnel: until the tunnel takes the stop (or they connect again), its last state brings no connection back. */
     private var stopping = false
@@ -65,7 +67,7 @@ class GnosisEngine(private val tunnel: () -> Tunnel, private val prefs: SharedPr
         exits = mutableListOf(); loc = ""; lockdown = false; alwaysOn = false
         balance = 0.0; added = 0.0; popover = false; warm = false; autoRenew = true; arPast4 = true; free = false
         syncT = 0.0; restarting = false
-        lastIds = ""; lastState = null; wallet = null; session = null; lastBought = null; dataKnown = false; stopping = false; pendingExit = null
+        lastIds = ""; lastState = null; wallet = null; topUps = TopUps(); session = null; lastBought = null; dataKnown = false; stopping = false; pendingExit = null
         fundedPending = false
         load()
     }
@@ -199,14 +201,17 @@ class GnosisEngine(private val tunnel: () -> Tunnel, private val prefs: SharedPr
             Tunnel.Level.LOW -> minOf(est ?: chunk, chunk)
             Tunnel.Level.GOOD -> max(est ?: (chunk * 4), chunk * 1.01)
         }
-        if (before != null && w.traffic > before.traffic + BigDecimal("0.5")) {
-            val add = w.dataBytes?.let { d -> before.dataBytes?.let { (d - it) / 1e6 } }
-            val what = if (add != null && add > 0) "${mb(add)} added" else "${tokens(w.traffic - before.traffic)} wxHOPR added"
-            pay = null; balEp++
+        if (before != null && w.traffic > before.traffic + TopUps.LEAST) {
+            balEp++
+            if (conn == Conn.PAUSED && pause == Pause.BALANCE) pause = Pause.RENEWFAIL
+        }
+        topUps.reading((t * 1000).toLong(), w.traffic, w.inChannels)?.let { paid ->
+            val perToken = w.dataBytes?.takeIf { w.traffic.signum() > 0 }?.let { it / w.traffic.toDouble() }
+            val what = if (perToken != null) "${mb(paid.toDouble() * perToken / 1e6)} added" else "${tokens(paid)} wxHOPR added"
+            pay = null
             fire("n8:${t.toInt()}", Note("n8", "Payment received", "$what. Your balance is ${mbOrTokens(b, w)}.${if (ldOffPay) " Lockdown is still off." else ""}",
                 if (ldOffPay) listOf("Turn Lockdown back on" to "lockOn", "Close" to "nclose") else listOf("Close" to "nclose"), code = if (ldOffPay) "N7" else "N8"))
             setFlash(Tone.OK, "Payment received.", "$what; your balance is ${mbOrTokens(b, w)}.")
-            if (conn == Conn.PAUSED && pause == Pause.BALANCE) pause = Pause.RENEWFAIL
         }
         if (before?.trafficLevel != w.trafficLevel) balEp++
         balance = b
