@@ -28,6 +28,7 @@ const NOISE: f64 = 0.01;
 /// many readings is somebody's transfer.
 const SETTLED: u32 = 8;
 
+// Sums here fold from 0.0: the sum of no f64 is -0.0, and the screen showed it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
@@ -147,7 +148,7 @@ impl Ledger {
                 self.add(t, Kind::Opened, new.balance, Some(peer));
             }
         }
-        let wealth = r.safe + r.channels.values().map(|c| c.balance).sum::<f64>();
+        let wealth = r.safe + r.channels.values().map(|c| c.balance).fold(0.0, |a, b| a + b);
         let expected = *self.book.expected.get_or_insert(wealth);
         let off = wealth - expected;
         if off.abs() < 0.5 {
@@ -173,13 +174,13 @@ impl Ledger {
         let of = |kind: Kind| self.book.entries.iter().filter(move |e| e.kind == kind);
         let open = of(Kind::Deposit).count().saturating_sub(of(Kind::Earned).count());
         // the newest come first
-        of(Kind::Deposit).take(open).filter(|e| t.saturating_sub(e.t) < COLLECTABLE).map(|e| e.amount).sum()
+        of(Kind::Deposit).take(open).filter(|e| t.saturating_sub(e.t) < COLLECTABLE).map(|e| e.amount).fold(0.0, |a, b| a + b)
     }
 
     pub fn json(&self, t: u64) -> Value {
-        let day = |kind: Kind| self.book.entries.iter().filter(|e| e.kind == kind && t.saturating_sub(e.t) < DAY).map(|e| e.amount).sum::<f64>();
+        let day = |kind: Kind| self.book.entries.iter().filter(|e| e.kind == kind && t.saturating_sub(e.t) < DAY).map(|e| e.amount).fold(0.0, |a, b| a + b);
         let channels = self.book.channels.clone().unwrap_or_default();
-        let sum = |closing: bool| channels.values().filter(|c| c.closing == closing).map(|c| c.balance).sum::<f64>();
+        let sum = |closing: bool| channels.values().filter(|c| c.closing == closing).map(|c| c.balance).fold(0.0, |a, b| a + b);
         json!({
             "safe": self.safe,
             "in_channels": sum(false),
@@ -309,6 +310,12 @@ mod tests {
         assert_eq!(kinds(&l), [(Kind::Closing, 15.0), (Kind::RelayPaid, 0.1), (Kind::Earned, 5.882), (Kind::Closed, 15.0)]);
         let j = l.json(1000);
         assert_eq!((j["earned"].as_f64(), j["in_channels"].as_f64(), j["closing"].as_f64()), (Some(5.882), Some(14.9), Some(0.0)));
+    }
+
+    #[test]
+    fn nothing_is_zero_and_not_minus_zero() {
+        let (_d, l) = ledger();
+        assert!(!l.json(0).to_string().contains("-0.0"), "{}", l.json(0));
     }
 
     #[test]

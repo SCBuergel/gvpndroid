@@ -457,6 +457,11 @@ The phone serves other Gnosis VPN clients instead of being one. It lives on the 
 - **The exit's users are not tracked** (owner rule, 2026-12-16): no destination, name lookup, client or amount of traffic may
   reach the log, the relay or logcat. `ExitMode.logLine` is all the app's log says; the native log filter is closed for every
   module that sees clients; a crash of `:exit` is logged without its text. Tests: `ExitModeTest`, `what_clients_reach_is_never_logged`.
+- **The operator's books** (`rust/gnosis_vpn-exit-node/src/ledger.rs`, shown by `ExitScreen.kt`): revenue comes from two log
+  events of hoprd's payment code (a tracing layer takes the amounts; `exit.sh test` checks that the pinned version still has
+  them), the rest from the difference between readings of the balances and channels. Kept in `data/ledger.json`, never logged.
+  Measured for one paid chunk of 660 MB: 5.92 wxHOPR earned, 5.00 cashed in by relays, and 5.4 GB on the phone's own
+  connection for 738 MB carried.
 - **Build and test:** `scripts/do-build/exit.sh test|android` (about 10 min per ABI here; `rust/exit-Cargo.lock` is the lock
   file, refresh it with `LOCKED=`), `scripts/exit-proving-files.sh` for the assets. `check-apk.sh` refuses an exit in a version
   without `-dgen`, and the label without an exit: for an ordinary build remove `jniLibs/*/libgvpnexit.so` and `assets/gnosis-exit`.

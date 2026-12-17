@@ -20,6 +20,8 @@ class ExitScreenTest {
         assertEquals(listOf("0.00", "0.0075", "5.88", "1,230.50"), listOf(0.0, 0.0075, 5.8828, 1230.5).map(::wx))
     }
 
+    @Test fun nothingHasNoSign() = assertEquals(listOf("0.00", "0.00", "+5.88", "−0.75"), listOf(0.0, -0.0, 5.8828, -0.75).map(::signed))
+
     /** Every kind the ledger writes has its own words; only money from or to others has a sign. */
     @Test fun everyKindIsDescribed() {
         val rust = File("../rust/gnosis_vpn-exit-node/src/ledger.rs").readText().substringAfter("pub enum Kind {").substringBefore("\n}")

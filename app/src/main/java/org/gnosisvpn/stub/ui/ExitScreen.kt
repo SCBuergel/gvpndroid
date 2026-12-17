@@ -139,11 +139,11 @@ private fun Revenue(m: ExitMode.Money) {
     val p = LocalPal.current
     SectionHead("Revenue")
     Rows {
-        Text("+${wx(m.earned)} wxHOPR", style = T.big.copy(fontSize = 28.sp, lineHeight = 36.sp), color = p.okT)
+        Text("${signed(m.earned)} wxHOPR", style = T.big.copy(fontSize = 28.sp, lineHeight = 36.sp), color = p.okT)
         Text("from clients since ${day(m.since)}", style = T.bs, color = p.onV, modifier = Modifier.padding(bottom = 6.dp))
-        Dl("Last 24 hours", "+${wx(m.earnedDay)}", mono = true)
+        Dl("Last 24 hours", signed(m.earnedDay), mono = true)
         Dl("Paid, not collected yet", wx(m.waiting), mono = true)
-        Dl("Paid to relays", "−${wx(m.relayPaid)}", mono = true)
+        Dl("Paid to relays", signed(-m.relayPaid), mono = true)
         Dl("Result", signed(m.earned - m.relayPaid), mono = true, divider = false, vColor = if (m.earned >= m.relayPaid) p.okT else p.err)
     }
     Text("A client pays for 660 MB at a time. The exit collects the money once that data is used up.", style = T.note, color = p.onV, modifier = Modifier.padding(horizontal = 4.dp))
@@ -226,7 +226,8 @@ private fun Address(address: String) {
 
 /** wxHOPR for people: two decimals, more for small amounts, so that a small payment is not 0.00. */
 internal fun wx(v: Double): String = (if (v != 0.0 && kotlin.math.abs(v) < 0.1) "%.4f" else "%,.2f").format(java.util.Locale.US, v)
-private fun signed(v: Double) = (if (v < 0) "−" else "+") + wx(kotlin.math.abs(v))
+/** With its sign; nothing has none. */
+internal fun signed(v: Double) = (if (v < 0) "−" else if (v > 0) "+" else "") + wx(kotlin.math.abs(v))
 private fun mbit(bps: Long) = "%.1f".format(java.util.Locale.US, bps / 1e6)
 private fun short(address: String) = if (address.length > 12) "${address.take(6)}…${address.takeLast(4)}" else address
 
