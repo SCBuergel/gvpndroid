@@ -36,8 +36,9 @@ test)
     # the two log events the ledger reads the revenue from (gnosis_vpn-exit-node/src/ledger.rs)
     cargo fetch ${LOCKED---locked} -q
     h=${CARGO_HOME:-$HOME/.cargo}
-    grep -rqF '"swept a Curvy PIX allocation"' "$h"/registry/src/*/hopr-strategy-13.0.0/src/pix/pools/curvy/mod.rs
-    grep -rqF '"ssa deposit confirmed"' "$h"/git/checkouts/hoprnet-*/e884807/transport/session/src/manager.rs
+    has() { grep -rqF "$@" || { echo "error: no log event $1 in this hoprd: the exit's revenue would stay 0, see ledger.rs" >&2; exit 1; }; }
+    has '"swept a Curvy PIX allocation"' "$h"/registry/src/*/hopr-strategy-13.0.0/src/pix/pools/curvy/mod.rs
+    has '"ssa deposit confirmed"' "$h"/git/checkouts/hoprnet-*/e884807/transport/session/src/manager.rs
     cargo test ${LOCKED---locked} --release -p gnosis_vpn-exit-net -p gnosis_vpn-exit-node ;;
 linux) cargo build ${LOCKED---locked} --release -p gnosis_vpn-exit-node --bin gvpn-exit; cp target/release/gvpn-exit "$WORK/out/" ;;
 android)

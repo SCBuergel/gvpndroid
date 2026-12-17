@@ -75,8 +75,13 @@ internet connection, under its IP address. It is off by default and under Settin
 - **What it costs:** turning it on moves about 30 wxHOPR of the VPN balance into payment channels (four of 7.5). The exit
   spends from them to send traffic back to its clients, and earns wxHOPR when they pay. It also uses the phone's data plan and
   battery. While it is on, the phone's own VPN is off.
-- **The exit's users are not tracked.** Neither APK records where their traffic goes, their name lookups, who they are or how
-  much they use. The log of the logging build says only that the exit runs, how many nodes it reaches, its balance and errors.
+- **The exit screen** shows what the operator needs: revenue, what relays were paid, the balance with its payment channels,
+  each change with its time, and live traffic.
+- **What is recorded about the exit's users:** never where their traffic goes, their name lookups or who they are, not even on
+  the phone. The operator does see how many clients are connected, how much is carried, and when a client paid for its next
+  660 MB; the last 500 such entries are kept on the phone. So someone who shares the exit with one friend can tell when and
+  how much that friend uses it. None of this is in a log or sent to anyone: the log of the logging build says only that the
+  exit runs, how many nodes it reaches, its balance and errors.
 - Clients cannot reach the phone, its local network or its router, and cannot send mail through it (port 25). The router is
   recognised by the connection's public address, which the app checks every minute: after the line gets a new one, the router
   could be reached for up to that long.

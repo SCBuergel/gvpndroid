@@ -90,6 +90,8 @@ object ExitMode {
         val waiting: Double,
         val since: Long, val earned: Double, val relayPaid: Double, val earnedDay: Double, val relayPaidDay: Double,
         val channels: List<Channel>, val entries: List<Entry>,
+        /** Whether the node has told its balance since the exit started; until then the balances here mean nothing. */
+        val read: Boolean = true,
     ) {
         val total get() = safe + inChannels + closing
     }
@@ -139,6 +141,7 @@ object ExitMode {
         earnedDay = m.optDouble("earned_24h", 0.0), relayPaidDay = m.optDouble("relay_paid_24h", 0.0),
         channels = m.optJSONArray("channels")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { Channel(it.optString("peer"), it.optDouble("balance", 0.0), it.optBoolean("closing")) } }.orEmpty(),
         entries = m.optJSONArray("entries")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { Entry(it.optLong("t"), it.optString("kind"), it.optDouble("amount", 0.0), it.optString("peer").ifEmpty { null }) } }.orEmpty(),
+        read = m.optBoolean("read"),
     )
 
     /**

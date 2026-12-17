@@ -15,12 +15,14 @@ class TopUpsTest {
     @Test fun closedChannelsAreNoPayment() {
         assertEquals(emptyList<String>(), run("112.2" to "195", "142.2" to "165"))
         assertEquals("the channels are read a moment later", emptyList<String>(), run("112.2" to "195", "142.2" to "195", "142.2" to "165"))
+        assertEquals("or a moment earlier", emptyList<String>(), run("112.2" to "195", "112.2" to "165", "142.2" to "165"))
         assertEquals("one after the other", emptyList<String>(), run("112.2" to "195", "127.2" to "180", "142.2" to "165"))
     }
 
     @Test fun aPaymentIsOneAndIsSaidOnce() {
         assertEquals(listOf("30"), run("112.2" to "165", "142.2" to "165"))
         assertEquals("from an empty wallet", listOf("240"), run("0" to "0", "240" to "0"))
+        assertEquals("right after the app spent some", listOf("27"), run("5" to "30", "0" to "30", "27" to "30"))
         assertEquals("with a channel closing at the same time", listOf("50"), run("100" to "30", "150" to "30", "165" to "15"))
     }
 

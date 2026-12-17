@@ -162,6 +162,10 @@ class App : Application() {
      * and keeps what was wanted, as after Android killed the process).
      */
     fun restartProcess() {
+        // The tun goes with the process: without Lockdown, traffic leaves outside the VPN until it is connected again.
+        if (!canSwapBackend(tunnel.state)) org.gnosisvpn.stub.ui.Notifier.post(this, org.gnosisvpn.stub.ui.Note("restart", "VPN interrupted",
+            if (readLockdown() == true) "Gnosis VPN had to restart and connects again. Lockdown kept your traffic from going out meanwhile."
+            else "Gnosis VPN had to restart and connects again. Until then your traffic is not protected.", listOf("Close" to "nclose"), code = "R1", id = "restart"))
         DebugLogRelay.sendNow {}
         Thread.sleep(3_000)   // the log's last lines
         activity?.let { a -> a.startActivity(android.content.Intent.makeRestartActivityTask(ComponentName(a, a.javaClass))) }

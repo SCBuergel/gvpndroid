@@ -80,7 +80,7 @@ class ExitModeTest {
     /** status.json as rust/gnosis_vpn-exit-node writes it (ledger.rs, status.rs). */
     private val books = """{"state":"running","uptime_s":61,"open":true,"node":{"up":true,"address":"0xE6","balances":{"safeHopr":"163.12 wxHOPR","native":"0.0098 xDai"},"peers":31},
         "slots":5,"connected":1,"bytes_from_clients":10,"bytes_to_clients":32,"bps_from_clients":100000,"bps_to_clients":9500000,
-        "money":{"safe":163.12,"in_channels":52.5,"closing":15.0,"waiting":5.94,"since":1797461000,"earned":5.88,"relay_paid":0.75,"earned_24h":5.88,"relay_paid_24h":0.75,
+        "money":{"read":true,"safe":163.12,"in_channels":52.5,"closing":15.0,"waiting":5.94,"since":1797461000,"earned":5.88,"relay_paid":0.75,"earned_24h":5.88,"relay_paid_24h":0.75,
         "channels":[{"peer":"0x00000000000000000000000000000000000000aa","balance":7.5,"closing":false},{"peer":"0x00000000000000000000000000000000000000bb","balance":15.0,"closing":true}],
         "entries":[{"t":1797461600,"kind":"earned","amount":5.88},{"t":1797461500,"kind":"relay_paid","amount":0.75,"peer":"0x00000000000000000000000000000000000000aa"}]}}"""
 
@@ -93,6 +93,8 @@ class ExitModeTest {
         assertEquals(ExitMode.Entry(1797461600, "earned", 5.88, null), m.entries[0])
         assertEquals("0x00000000000000000000000000000000000000aa", m.entries[1].peer)
         assertEquals(null, ExitMode.parse("""{"state":"starting"}""").money)
+        val early = ExitMode.parse("""{"state":"starting","money":{"read":false,"safe":null,"in_channels":0.0,"closing":0.0,"earned":5.88}}""").money!!
+        assertEquals("no balance is shown before one was read", false to 5.88, early.read to early.earned)
     }
 
     @Test fun theBooksStayOnThePhone() = assertEquals("exit mode: running, 31 nodes in reach, balance 163.12 wxHOPR", ExitMode.logLine(ExitMode.parse(books)))

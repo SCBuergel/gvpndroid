@@ -84,7 +84,8 @@ struct Book {
 pub struct Ledger {
     path: PathBuf,
     book: Book,
-    safe: f64,
+    /// The Safe's wxHOPR; None until the node has told it, so that the screen does not show a balance nobody read.
+    safe: Option<f64>,
     off: (f64, u32),
 }
 
@@ -96,7 +97,7 @@ impl Ledger {
     pub fn open(data: &Path) -> Self {
         let path = data.join(FILE);
         let book = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| Book { since: now(), ..Book::default() });
-        Self { path, book, safe: 0.0, off: (0.0, 0) }
+        Self { path, book, safe: None, off: (0.0, 0) }
     }
 
     fn add(&mut self, t: u64, kind: Kind, amount: f64, peer: Option<&str>) {
@@ -119,6 +120,10 @@ impl Ledger {
     }
 
     pub fn revenue(&mut self, t: u64, money: Money) {
+        // hoprnet also confirms deposits of nothing
+        if matches!(money, Money::Deposit(a) | Money::Collected(a) if a <= 0.0) {
+            return;
+        }
         match money {
             Money::Deposit(amount) => self.add(t, Kind::Deposit, amount, None),
             Money::Collected(amount) => self.add(t, Kind::Earned, amount, None),
@@ -127,6 +132,12 @@ impl Ledger {
     }
 
     pub fn reading(&mut self, t: u64, r: Reading) {
+        if self.safe.is_none() {
+            // The first reading of this start is the baseline. Until now the phone may have been a VPN client on the same node:
+            // what its relays were paid then is no cost of the exit.
+            self.book.channels = None;
+            self.book.expected = None;
+        }
         if let Some(before) = self.book.channels.take() {
             for (peer, old) in &before {
                 match r.channels.get(peer) {
@@ -164,7 +175,7 @@ impl Ledger {
         } else {
             self.off = (off, 1);
         }
-        self.safe = r.safe;
+        self.safe = Some(r.safe);
         self.book.channels = Some(r.channels);
         self.save();
     }
@@ -182,6 +193,7 @@ impl Ledger {
         let channels = self.book.channels.clone().unwrap_or_default();
         let sum = |closing: bool| channels.values().filter(|c| c.closing == closing).map(|c| c.balance).fold(0.0, |a, b| a + b);
         json!({
+            "read": self.safe.is_some(),
             "safe": self.safe,
             "in_channels": sum(false),
             "closing": sum(true),
@@ -339,21 +351,29 @@ mod tests {
     }
 
     #[test]
-    fn it_survives_a_restart_and_notices_what_happened_meanwhile() {
+    fn it_survives_a_restart_but_books_nothing_of_the_time_between() {
         let (d, mut l) = ledger();
         l.reading(0, reading(50.0, &[("0xa", 7.5, false)]));
         l.revenue(1, Money::Collected(5.0));
         l.reading(30, reading(55.0, &[("0xa", 7.5, false)]));
         let mut l = Ledger::open(d.path());
-        l.reading(5000, reading(55.0, &[("0xa", 7.0, false)]));
+        assert_eq!((&l.json(0)["read"], &l.json(0)["safe"]), (&json!(false), &Value::Null), "no balance before one was read");
+        // a day as a VPN client on the same node: its relays were paid, a channel closed, the owner sent money
+        for t in 0..20 {
+            l.reading(90_000 + t * 15, reading(80.0, &[("0xb", 3.0, false)]));
+        }
+        assert_eq!(kinds(&l), [(Kind::Earned, 5.0)]);
+        l.reading(91_000, reading(80.0, &[("0xb", 2.5, false)]));
         assert_eq!(kinds(&l), [(Kind::Earned, 5.0), (Kind::RelayPaid, 0.5)]);
-        assert_eq!(l.json(5000)["earned"], 5.0);
+        let j = l.json(91_000);
+        assert_eq!((j["earned"].as_f64(), j["safe"].as_f64(), j["read"].as_bool()), (Some(5.0), Some(80.0), Some(true)));
     }
 
     #[test]
     fn deposits_wait_until_they_are_collected_or_lost() {
         let (_d, mut l) = ledger();
         l.revenue(0, Money::Deposit(5.94));
+        l.revenue(1, Money::Deposit(0.0));
         l.revenue(600, Money::Deposit(5.94));
         assert_eq!(l.json(700)["waiting"], 11.88);
         l.revenue(800, Money::Collected(5.88));

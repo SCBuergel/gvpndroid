@@ -250,8 +250,9 @@ jobs:
           VPN is off. The exit is not announced: only a client that was given its address can use it. It uses the phone's
           own VPN node and balance.
 
-          Neither APK records what the exit's users do. The log sent by the logging build says only that the exit runs, how
-          many nodes it reaches, its balance and errors: no destinations, no DNS lookups, no clients and no amounts of traffic.
+          Neither APK records where the exit's users go, their DNS lookups or who they are. The operator sees, on the phone
+          only, how many clients are connected, how much is carried and when a client paid for its next 660 MB. The log sent
+          by the logging build has none of that: it says only that the exit runs, how many nodes it reaches, its balance and errors.
           NOTE
           ); fi
           cat > notes.md <<EOF

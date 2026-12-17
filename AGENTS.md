@@ -86,7 +86,7 @@ The UI never needs to know which backend it talks to.
 - **`GnosisTunnel.kt`: the Gnosis backend.**
   - It starts the core with the app and polls its status (locations, funding needs).
   - It answers the core's tun requests and keeps the tun across reconnects and location
-    switches, so no traffic leaves outside the VPN.
+    switches, so no traffic leaves outside the VPN (one exception: a restart of the app's process, below).
   - `shutdown` stops the core.
   - The helper classes `ConnectIntent`, `TunnelSequence`, `TunSlot`, `StartRetry`, `CoreExit`,
     `StuckConnect`, `DeadCore`, `TunFailure` and `TunnelCommand` hold its ordering rules. These rules cover connect during
@@ -262,7 +262,9 @@ adb logcat -s GnosisUi    # "screen F2 Auto: Current Best Location", "notify u4 
   - **A core's end does not always end its node.** After a final connection error the core exits ("restarting connection
     worker process"), which on the desktop ends the process. In the app a task of the old node may live on and keep
     `tickets.redb` locked; every later core then failed with "Database already open" (2026-12-16). `startCore` now checks the
-    lock first, and after 30 s the app restarts its process (`CoreStart.kt`, `App.restartProcess`).
+    lock first, and after 30 s the app restarts its process (`CoreStart.kt`, `App.restartProcess`). That is the one case in
+    which a core's replacement drops the tun: without Lockdown, traffic goes out unprotected until the service has
+    reconnected, and a notification ("VPN interrupted") says so.
   - **The node runs on libp2p 0.57 (#1146)**, with new hoprnet, edgli and neptun revisions.
 
   What the bump from `1eb6e6ec` (0.0.9) changed for us:

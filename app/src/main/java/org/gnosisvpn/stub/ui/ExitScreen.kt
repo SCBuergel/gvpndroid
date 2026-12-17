@@ -114,7 +114,7 @@ fun ExitScreen(onOff: () -> Unit) {
                     s.peers?.let { Dl("Relays and nodes in reach", "$it", mono = true, divider = false) }
                 }
             }
-            s.money?.let { m -> Revenue(m); Balance(m, s.gas); Activity(m); Channels(m) }
+            s.money?.let { m -> Revenue(m); if (m.read) Balance(m, s.gas); Activity(m); if (m.read) Channels(m) }
             if (s.state == "running") {
                 SectionHead("Traffic")
                 Rows {
@@ -181,6 +181,7 @@ private fun Activity(m: ExitMode.Money) {
     val p = LocalPal.current
     var all by remember { mutableStateOf(false) }
     SectionHead("Activity")
+    Text("Only on this phone: none of this is in a log or sent to anyone.", style = T.note, color = p.onV, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp))
     if (m.entries.isEmpty()) { Text("Payments and channel changes show here.", style = T.note, color = p.onV, modifier = Modifier.padding(horizontal = 4.dp)); return }
     ListGroup {
         val shown = if (all) m.entries else m.entries.take(8)
