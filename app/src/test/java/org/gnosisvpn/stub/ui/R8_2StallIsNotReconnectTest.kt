@@ -12,7 +12,7 @@ import org.gnosisvpn.stub.Tunnel as T
  * reconnect is a reconnect, and the session's time runs on through it.
  */
 class R8_2StallIsNotReconnectTest {
-    private val ger = T.Location("0xger", "GVPN-GER-1", "DE", T.ExitHealth("DE", pingMs = 120, slotsTotal = 10, slotsFree = 6, pathValue = 1.0))
+    private val ger = T.Location("0xger", "GVPN-GER-1", "DE", T.ExitHealth("DE", pingMs = 120, slotsTotal = 10, slotsFree = 6, quality = 1.0))
     private val live = T.Session(ger.id, 1, step = 9, steps = 10, bytesLeft = 600_000_000, payment = T.Payment.FUNDED)
     private class Hooks : EngineHooks { override fun connectVpn() {}; override fun disconnectVpn() {} }
     private fun GnosisEngine.tick(n: Int = 1) = repeat(n) { t += 1; step(1.0) }

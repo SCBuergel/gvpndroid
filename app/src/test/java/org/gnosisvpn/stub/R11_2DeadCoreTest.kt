@@ -72,7 +72,7 @@ class R11_2DeadCoreTest {
 
     @Test fun asksTheTwoBestOtherExitsAndReadsTheirAnswer() {
         fun dest(id: String, state: String, best: Int, qp: String) =
-            """{"destination":{"id":"$id"},"route_health":{"state":{"type":"$state"},"percent_of_best":$best,"quick_probe":$qp}}"""
+            """{"destination":{"id":"$id"},"route_health":{"state":{"type":"$state"},"quality":{"score":$best},"quick_probe":$qp}}"""
         val old = """{"type":"checked","checked_at":1000}"""; val new = """{"type":"checked","checked_at":3000}"""
         fun data(qpY: String, qpX: String = "null") = JSONObject("""{"connection":{"type":"reconnecting","destination":"x"},"destinations":[
             ${dest("x", "check_failed", 100, qpX)},${dest("a", "routable", 40, "null")},${dest("y", "routable", 90, qpY)},

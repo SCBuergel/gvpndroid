@@ -12,7 +12,7 @@ import java.math.BigDecimal
 
 /**
  * What the UI shows comes from these parsers: exit health, the session with its data chunks, the
- * wallet and start-up steps. Samples follow client d43e49f's IPC v10 types
+ * wallet and start-up steps. Samples follow client 9c5464d's IPC v11 types
  * (gnosis_vpn-ipc protocol.rs); the running status is a real reply from tests/protocol.json.
  */
 class GnosisLiveDataTest {
@@ -31,9 +31,9 @@ class GnosisLiveDataTest {
         val h = d.health!!
         assertEquals("DE", h.countryCode)
         assertTrue(h.reachable)
-        assertEquals("the best exit in the sample", 1.0, h.pathValue!!, 1e-9)
+        assertEquals("the core's score, 92 of 100", 0.92, h.quality!!, 1e-9)
         val uk = GnosisProtocol.destinations(data).first { it.name == "Bonnie Prince Charlie" }.health!!
-        assertEquals(0.69, uk.pathValue!!, 1e-9)
+        assertEquals(0.69, uk.quality!!, 1e-9)
         assertNull("not checked yet", h.pingMs)
         assertEquals(660160512L, GnosisProtocol.chunkBytes(data))
         assertNull("running: no start-up progress", GnosisProtocol.startup(data))
@@ -41,14 +41,18 @@ class GnosisLiveDataTest {
     }
 
     @Test fun quickCheckGivesLatencyAndLoad() {
-        val rh = JSONObject("""{"state":{"type":"routable"},"last_error":null,"walked_at":null,"percent_of_best":null,
+        val rh = JSONObject("""{"state":{"type":"routable"},"last_error":null,"walked_at":null,"quality":null,"quick_probing_since":null,
             "quick_probe":{"type":"checked","checked_at":1794944505491,"versions":{"api":[]},"api_version":"v1",
               "load":{"slots":{"total":10,"available":4,"connected":6},"load_avg":{"one":1.0,"five":1.0,"fifteen":1.0,"nproc":4}},
               "status_rtt":412}}""")
         val h = GnosisProtocol.health(rh, "GB")
         assertEquals(412, h.pingMs); assertEquals(10, h.slotsTotal); assertEquals(4, h.slotsFree)
         assertEquals(0.25, h.load!!, 1e-9); assertEquals(1794944505491L, h.checkedAtMs)
-        val down = GnosisProtocol.health(JSONObject("""{"state":{"type":"not_allowed"},"last_error":"denied","walked_at":null,"percent_of_best":null,"quick_probe":null}"""), null)
+        assertFalse(h.checking)
+        // IPC v11: a re-check keeps the result it refreshes and is told by quick_probing_since
+        val again = GnosisProtocol.health(JSONObject(rh.toString()).put("quick_probing_since", 1794944600000L), "GB")
+        assertTrue(again.checking); assertEquals(412, again.pingMs)
+        val down = GnosisProtocol.health(JSONObject("""{"state":{"type":"not_allowed"},"last_error":"denied","walked_at":null,"quality":null,"quick_probing_since":null,"quick_probe":null}"""), null)
         assertFalse(down.reachable); assertTrue(down.unrecoverable); assertEquals("denied", down.problem)
     }
 
@@ -131,22 +135,22 @@ class GnosisLiveDataTest {
 
     @Test fun whyAnExitCannotBeReached() {
         assertEquals("There is no route to this exit right now. Last error: no path found",
-            GnosisProtocol.whyNot(JSONObject("""{"state":{"type":"no_route"},"walked_at":1,"percent_of_best":null,"last_error":"no path found","quick_probe":null}""")))
+            GnosisProtocol.whyNot(JSONObject("""{"state":{"type":"no_route"},"walked_at":1,"quality":null,"quick_probing_since":null,"last_error":"no path found","quick_probe":null}""")))
         assertEquals("The exit did not answer its check: handshake timeout.",
-            GnosisProtocol.whyNot(JSONObject("""{"state":{"type":"check_failed","error":"handshake timeout"},"walked_at":null,"percent_of_best":null,"last_error":null}""")))
+            GnosisProtocol.whyNot(JSONObject("""{"state":{"type":"check_failed","error":"handshake timeout"},"walked_at":null,"quality":null,"quick_probing_since":null,"last_error":null}""")))
         // a connect reply carries only the state
         assertEquals("This exit runs a version this app cannot talk to.",
             GnosisProtocol.whyNot(JSONObject("""{"type":"incompatible","offered":[]}""")))
         // IPC v5: no route search yet (walked_at null) is told apart from no route found
-        val h = GnosisProtocol.health(JSONObject("""{"state":{"type":"no_route"},"walked_at":null,"percent_of_best":null,"last_error":null,"quick_probe":null}"""), null)
+        val h = GnosisProtocol.health(JSONObject("""{"state":{"type":"no_route"},"walked_at":null,"quality":null,"quick_probing_since":null,"last_error":null,"quick_probe":null}"""), null)
         assertEquals("The app is still looking for a route to this exit.", h.why)
-        assertNull("no percent without a route", h.pathValue)
-        assertNull(GnosisProtocol.health(JSONObject("""{"state":{"type":"routable"},"last_error":null,"walked_at":null,"percent_of_best":null,"quick_probe":null}"""), null).why)
+        assertNull("no score without a route", h.quality)
+        assertNull(GnosisProtocol.health(JSONObject("""{"state":{"type":"routable"},"last_error":null,"walked_at":null,"quality":null,"quick_probing_since":null,"quick_probe":null}"""), null).why)
     }
 
-    /** IPC v10: every phase past no_route has a route, so the exit can be picked; only two can never be used. */
+    /** IPC v10, v11: every phase past no_route has a route, so the exit can be picked; only two can never be used. */
     @Test fun routeHealthPhases() {
-        fun h(state: String) = GnosisProtocol.health(JSONObject("""{"state":$state,"last_error":null,"walked_at":1,"percent_of_best":50,"quick_probe":null}"""), null)
+        fun h(state: String) = GnosisProtocol.health(JSONObject("""{"state":$state,"last_error":null,"walked_at":1,"quality":{"score":50,"confidence":36,"inputs":[]},"quick_probe":null}"""), null)
         for (t in listOf("routable", "probing", "ready", "full")) assertTrue(t, h("""{"type":"$t"}""").let { it.reachable && !it.unrecoverable })
         assertTrue(h("""{"type":"check_failed","error":"x"}""").reachable)
         for (s in listOf("""{"type":"not_allowed"}""", """{"type":"incompatible","offered":["v2"]}""")) assertTrue(s, h(s).let { !it.reachable && it.unrecoverable })

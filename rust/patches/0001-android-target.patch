@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 77a35b1b..e08c3f71 100644
+index 83bd6dc..7f6a647 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -4345,6 +4345,23 @@ dependencies = [
@@ -8,7 +8,7 @@ index 77a35b1b..e08c3f71 100644
  
 +[[package]]
 +name = "gnosis_vpn-android"
-+version = "1.4.2"
++version = "1.5.2"
 +dependencies = [
 + "gnosis_vpn-ipc",
 + "gnosis_vpn-lib",
@@ -25,9 +25,9 @@ index 77a35b1b..e08c3f71 100644
 +
  [[package]]
  name = "gnosis_vpn-ctl"
- version = "1.4.2"
+ version = "1.5.2"
 diff --git a/gnosis_vpn-ipc/src/dirs.rs b/gnosis_vpn-ipc/src/dirs.rs
-index 07469a31..84217fe6 100644
+index 07469a3..84217fe 100644
 --- a/gnosis_vpn-ipc/src/dirs.rs
 +++ b/gnosis_vpn-ipc/src/dirs.rs
 @@ -12,7 +12,7 @@ pub struct UserDirs {
@@ -40,7 +40,7 @@ index 07469a31..84217fe6 100644
      UserDirs {
          data: home.join(".local/share/gnosisvpn"),
 diff --git a/gnosis_vpn-ipc/src/socket.rs b/gnosis_vpn-ipc/src/socket.rs
-index 8529e073..b1861104 100644
+index 8529e07..b186110 100644
 --- a/gnosis_vpn-ipc/src/socket.rs
 +++ b/gnosis_vpn-ipc/src/socket.rs
 @@ -7,7 +7,7 @@ use std::time::Duration;
@@ -53,7 +53,7 @@ index 8529e073..b1861104 100644
  /// macOS keeps the flat `/var/run` name next to the pid file newsyslog reads.
  #[cfg(target_os = "macos")]
 diff --git a/gnosis_vpn-lib/src/app_nap.rs b/gnosis_vpn-lib/src/app_nap.rs
-index a8f5221e..7b0b1085 100644
+index a8f5221..7b0b108 100644
 --- a/gnosis_vpn-lib/src/app_nap.rs
 +++ b/gnosis_vpn-lib/src/app_nap.rs
 @@ -36,7 +36,7 @@ mod macos {
@@ -75,7 +75,7 @@ index a8f5221e..7b0b1085 100644
  
  #[cfg(test)]
 diff --git a/gnosis_vpn-lib/src/connection/up/runner.rs b/gnosis_vpn-lib/src/connection/up/runner.rs
-index 85964a81..5d5c9285 100644
+index 87ca540..4284a5d 100644
 --- a/gnosis_vpn-lib/src/connection/up/runner.rs
 +++ b/gnosis_vpn-lib/src/connection/up/runner.rs
 @@ -200,6 +200,10 @@ impl Runner {
@@ -113,10 +113,10 @@ index 85964a81..5d5c9285 100644
          let (tun_writer, tun_reader) = tun;
          let cancel = self.cancel.clone();
 diff --git a/gnosis_vpn-lib/src/core/mod.rs b/gnosis_vpn-lib/src/core/mod.rs
-index 93d5627e..dcf327c4 100644
+index 6a311c0..b12f56b 100644
 --- a/gnosis_vpn-lib/src/core/mod.rs
 +++ b/gnosis_vpn-lib/src/core/mod.rs
-@@ -502,6 +502,11 @@ impl Core {
+@@ -546,6 +546,11 @@ impl Core {
                  _ = probing_tick.tick() => self.sync_network_probing(),
              }
          }
@@ -128,23 +128,24 @@ index 93d5627e..dcf327c4 100644
      }
  
      async fn shut_down(&mut self) {
-@@ -3729,6 +3734,14 @@ fn closed_sessions(conn: &connection::up::Up, carried_over: Option<HoprPseudonym
+@@ -4218,6 +4223,15 @@ fn closed_sessions(conn: &connection::up::Up, carried_over: Option<HoprPseudonym
  
- /// Deposits wait for the side-car (the only relayer route past the killswitch) and the registration (a failed one drops the session).
- fn pix_deposits_held(phase: &Phase, killswitch_armed: bool) -> bool {
+ /// Deposits wait for the side-car (the only relayer route past the killswitch) and the registration (a failed one drops the session); out of data none is paid.
+ fn pix_deposits_held(phase: &Phase, killswitch_armed: bool, out_of_data: bool) -> bool {
 +    // Android: no killswitch blocks the relayer (the app is excluded from its own VPN) and there is no
-+    // side-car, so only a registration still under way holds the deposit.
++    // side-car, so only a registration still under way holds the deposit; out of data none is paid.
 +    if cfg!(target_os = "android") {
-+        return match phase {
-+            Phase::Connecting(conn) | Phase::Connected(conn) => conn.registration.is_none(),
-+            _ => false,
-+        };
++        return out_of_data
++            || match phase {
++                Phase::Connecting(conn) | Phase::Connected(conn) => conn.registration.is_none(),
++                _ => false,
++            };
 +    }
      let ready_to_pay = match phase {
          Phase::Connecting(conn) | Phase::Connected(conn) => {
              conn.relayer_sidecar.is_some() && conn.registration.is_some()
 diff --git a/gnosis_vpn-lib/src/dirs.rs b/gnosis_vpn-lib/src/dirs.rs
-index d13c9dfb..4f550d7e 100644
+index d13c9df..4f550d7 100644
 --- a/gnosis_vpn-lib/src/dirs.rs
 +++ b/gnosis_vpn-lib/src/dirs.rs
 @@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
@@ -157,7 +158,7 @@ index d13c9dfb..4f550d7e 100644
  #[cfg(target_os = "macos")]
  pub const RUNTIME_DIR: &str = "/var/run/gnosisvpn";
 diff --git a/gnosis_vpn-lib/src/foreign_vpn.rs b/gnosis_vpn-lib/src/foreign_vpn.rs
-index 632a3953..9205968c 100644
+index 632a395..9205968 100644
 --- a/gnosis_vpn-lib/src/foreign_vpn.rs
 +++ b/gnosis_vpn-lib/src/foreign_vpn.rs
 @@ -5,6 +5,12 @@ pub(crate) use linux::active_tunnels;
@@ -174,7 +175,7 @@ index 632a3953..9205968c 100644
  pub enum Error {
      #[error(transparent)]
 diff --git a/gnosis_vpn-lib/src/geoip.rs b/gnosis_vpn-lib/src/geoip.rs
-index 4238698a..96b33559 100644
+index 4238698..96b3355 100644
 --- a/gnosis_vpn-lib/src/geoip.rs
 +++ b/gnosis_vpn-lib/src/geoip.rs
 @@ -6,7 +6,7 @@ use std::net::{IpAddr, Ipv4Addr};
@@ -187,10 +188,10 @@ index 4238698a..96b33559 100644
  #[cfg(target_os = "macos")]
  pub const DEFAULT_DB_PATH: &str = "/usr/local/share/gnosisvpn/geoip.mmdb";
 diff --git a/gnosis_vpn-lib/src/hopr/api.rs b/gnosis_vpn-lib/src/hopr/api.rs
-index 2ddd72d4..65542c8c 100644
+index 6d99f40..b3e0463 100644
 --- a/gnosis_vpn-lib/src/hopr/api.rs
 +++ b/gnosis_vpn-lib/src/hopr/api.rs
-@@ -178,7 +178,10 @@ impl Hopr {
+@@ -181,7 +181,10 @@ impl Hopr {
          destination: Address,
          cfg: HoprSessionClientConfig,
      ) -> Result<Option<RelayerSidecarHandle>, HoprError> {
@@ -202,7 +203,7 @@ index 2ddd72d4..65542c8c 100644
              return Ok(None);
          }
          let target = self
-@@ -563,7 +566,10 @@ impl Hopr {
+@@ -566,7 +569,10 @@ impl Hopr {
              .port_or_known_default()
              .ok_or_else(|| HoprError::TelemetryReactorStart(format!("relayer URL {url} has no port")))?;
          let _ = self.relayer.target.set(format!("{host}:{port}"));
@@ -215,7 +216,7 @@ index 2ddd72d4..65542c8c 100644
      }
  
 diff --git a/gnosis_vpn-lib/src/hopr/pix_config.rs b/gnosis_vpn-lib/src/hopr/pix_config.rs
-index 0428601a..7db79995 100644
+index ba10b49..5e35452 100644
 --- a/gnosis_vpn-lib/src/hopr/pix_config.rs
 +++ b/gnosis_vpn-lib/src/hopr/pix_config.rs
 @@ -7,7 +7,7 @@ use serde_with::{DisplayFromStr, serde_as};
@@ -229,7 +230,7 @@ index 0428601a..7db79995 100644
  pub const DEFAULT_CURVY_ZK_DIR: &str = "/usr/local/share/gnosisvpn/curvy-zk";
 diff --git a/gnosis_vpn-lib/src/killswitch/android.rs b/gnosis_vpn-lib/src/killswitch/android.rs
 new file mode 100644
-index 00000000..c1b5a83e
+index 0000000..c1b5a83
 --- /dev/null
 +++ b/gnosis_vpn-lib/src/killswitch/android.rs
 @@ -0,0 +1,53 @@
@@ -287,7 +288,7 @@ index 00000000..c1b5a83e
 +    }
 +}
 diff --git a/gnosis_vpn-lib/src/killswitch/mod.rs b/gnosis_vpn-lib/src/killswitch/mod.rs
-index fa3dded9..efd6876f 100644
+index fa3dded..efd6876 100644
 --- a/gnosis_vpn-lib/src/killswitch/mod.rs
 +++ b/gnosis_vpn-lib/src/killswitch/mod.rs
 @@ -51,5 +51,8 @@ cfg_if::cfg_if! {
@@ -300,7 +301,7 @@ index fa3dded9..efd6876f 100644
      }
  }
 diff --git a/gnosis_vpn-lib/src/ping.rs b/gnosis_vpn-lib/src/ping.rs
-index 17f36b1e..8ff3ef3b 100644
+index 17f36b1..8ff3ef3 100644
 --- a/gnosis_vpn-lib/src/ping.rs
 +++ b/gnosis_vpn-lib/src/ping.rs
 @@ -56,7 +56,7 @@ async fn ping_using_cmd(opts: &Options) -> Result<Duration, Error> {
@@ -322,7 +323,7 @@ index 17f36b1e..8ff3ef3b 100644
              let socket_type = ping::SocketType::DGRAM;
          }
 diff --git a/gnosis_vpn-lib/src/socket/fd_passing.rs b/gnosis_vpn-lib/src/socket/fd_passing.rs
-index 07e900c0..750b382c 100644
+index 07e900c..750b382 100644
 --- a/gnosis_vpn-lib/src/socket/fd_passing.rs
 +++ b/gnosis_vpn-lib/src/socket/fd_passing.rs
 @@ -185,7 +185,7 @@ fn socket_type_name(socket_type: rustix::net::SocketType) -> &'static str {
@@ -344,7 +345,7 @@ index 07e900c0..750b382c 100644
      Ok(()) // already atomic via MSG_CMSG_CLOEXEC
  }
 diff --git a/gnosis_vpn-lib/src/wg_tunnel/mod.rs b/gnosis_vpn-lib/src/wg_tunnel/mod.rs
-index ca1e99b0..4576c924 100644
+index 475e5e0..ba244e8 100644
 --- a/gnosis_vpn-lib/src/wg_tunnel/mod.rs
 +++ b/gnosis_vpn-lib/src/wg_tunnel/mod.rs
 @@ -17,6 +17,8 @@ mod pump;
@@ -358,7 +359,7 @@ index ca1e99b0..4576c924 100644
  
 diff --git a/gnosis_vpn-lib/src/wg_tunnel/tap.rs b/gnosis_vpn-lib/src/wg_tunnel/tap.rs
 new file mode 100644
-index 00000000..c7bf4e84
+index 0000000..c7bf4e8
 --- /dev/null
 +++ b/gnosis_vpn-lib/src/wg_tunnel/tap.rs
 @@ -0,0 +1,388 @@
@@ -751,7 +752,7 @@ index 00000000..c7bf4e84
 +    }
 +}
 diff --git a/gnosis_vpn-lib/src/wg_tunnel/tun.rs b/gnosis_vpn-lib/src/wg_tunnel/tun.rs
-index 08a137d2..255b4ab6 100644
+index 08a137d..255b4ab 100644
 --- a/gnosis_vpn-lib/src/wg_tunnel/tun.rs
 +++ b/gnosis_vpn-lib/src/wg_tunnel/tun.rs
 @@ -29,7 +29,7 @@ use super::{TunReceiver, TunSender};

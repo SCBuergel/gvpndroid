@@ -475,10 +475,13 @@ fn prepare_and_spawn(
         tracing::warn!("bootstrap mode asked for, but the config has no [bootstrap] section; running in normal mode");
     }
     let mut config = config.in_mode(mode);
-    // The gas refuel sells wxHOPR from the Safe on CoW Protocol, by default only while connected so
-    // that CoW sees the exit's address. Here the app is excluded from its own VPN, so CoW would see
-    // the phone's real address next to the Safe: never refuel by itself.
-    config.refuel.enabled = false;
+    // Both CoW Protocol trades (the gas refuel, Safe wxHOPR for node xDAI, and since 1.5.0 the
+    // purchase, spare node xDAI for Safe wxHOPR) talk to api.cow.fi. Upstream refuels only while
+    // connected, so that CoW sees the exit's address; the purchase has no such rule. The app is
+    // excluded from its own VPN, so CoW would see the phone's real address next to the Safe: neither
+    // trades by itself.
+    config.cowswap.wxhopr2xdai.enabled = false;
+    config.cowswap.xdai2wxhopr.enabled = false;
     // The PIX prover (curvy-witnesscalc) finds its proving files only through this variable; on
     // desktop root sets it when spawning the worker. Without it PIX payments fail and the exit
     // stalls inbound traffic until it is paid.
@@ -836,7 +839,7 @@ mod tests {
         assert!(stakes.len() == 4 && stakes.values().all(|c| c["stake"].is_string()));
     }
 
-    /// The route-health phases GnosisProtocol.health and whyNot tell apart (IPC v10).
+    /// The route-health phases GnosisProtocol.health and whyNot tell apart (IPC v11).
     #[test]
     fn route_health_phases_keep_their_wire_names() {
         use gnosis_vpn_ipc::RouteHealthState as S;

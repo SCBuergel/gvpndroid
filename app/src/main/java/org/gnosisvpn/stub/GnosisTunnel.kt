@@ -408,7 +408,10 @@ class GnosisTunnel(private val context: Context) : Tunnel {
                 val now = System.currentTimeMillis()
                 if (runMode == "running" && now >= balanceDue) {
                     GnosisProtocol.wallet(GnosisNative.command(GnosisProtocol.BALANCE))?.let { w ->
-                        wallet = w.copy(dataBytes = pricePerByte?.let { p -> w.traffic.divide(p, java.math.MathContext.DECIMAL64).toLong() })
+                        wallet = w.copy(
+                            dataBytes = w.dataBytes ?: pricePerByte?.let { p -> w.traffic.divide(p, java.math.MathContext.DECIMAL64).toLong() },
+                            bytesPerToken = pricePerByte?.let { p -> 1 / p.toDouble() },
+                        )
                     }
                     balanceDue = now + 20_000
                 }

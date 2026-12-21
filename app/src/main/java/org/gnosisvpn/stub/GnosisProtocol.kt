@@ -63,14 +63,9 @@ object GnosisProtocol {
     fun health(rh: JSONObject?, countryCode: String?): Tunnel.ExitHealth {
         if (rh == null) return Tunnel.ExitHealth(countryCode)
         val state = rh.optJSONObject("state")?.optString("type")
-        // IPC v5: this exit's path value as a share of the best exit's, 0-100; null while it has no route.
-        val percentOfBest = rh.takeIf { it.has("percent_of_best") && !it.isNull("percent_of_best") }?.optInt("percent_of_best")
         val qp = rh.optJSONObject("quick_probe")
-        val check = when (qp?.optString("type")) {
-            "checked" -> qp
-            "checking" -> qp.optJSONObject("last")
-            else -> null
-        }
+        // IPC v11: a running quick check keeps its last result in quick_probe and is told by quick_probing_since.
+        val check = qp?.takeIf { it.optString("type") == "checked" }
         val load = check?.optJSONObject("load")
         val slots = load?.optJSONObject("slots")
         val avg = load?.optJSONObject("load_avg")
@@ -84,16 +79,20 @@ object GnosisProtocol {
             slotsTotal = slots?.optInt("total"),
             slotsFree = slots?.optInt("available"),
             load = if (avg != null && nproc > 0) avg.optDouble("one") / nproc else null,
-            pathValue = percentOfBest?.let { it / 100.0 },
-            checking = qp?.optString("type") == "checking",
+            quality = score(rh)?.let { it / 100.0 },
+            checking = rh.has("quick_probing_since") && !rh.isNull("quick_probing_since"),
             problem = rh.optString("last_error").takeIf { it.isNotEmpty() && it != "null" }
                 ?: qp?.takeIf { it.optString("type") == "failed" }?.optString("error"),
             why = if (state in BLOCKED || state == null) whyNot(rh) else null,
         )
     }
 
+    /** The core's quality score of an exit, 0-100 on an absolute scale (IPC v11); null in a phase that can't lead to a connect. */
+    private fun score(rh: JSONObject): Int? =
+        rh.optJSONObject("quality")?.takeIf { it.has("score") && !it.isNull("score") }?.optInt("score")
+
     /**
-     * RouteHealthState (IPC v10): one phase per exit, on the way to a connect: not_allowed, no_route,
+     * RouteHealthState (IPC v11): one phase per exit, on the way to a connect: not_allowed, no_route,
      * routable (a path, no probe session), probing, check_failed, incompatible, full, ready. The core
      * takes a connect in every phase but [UNUSABLE] and opens the probe it needs by itself.
      */
@@ -103,7 +102,7 @@ object GnosisProtocol {
 
     /**
      * Why an exit can't be reached, in words, from its route health: the full DestinationStatus
-     * route_health (state, walked_at, percent_of_best, last_error, quick_probe) or just a RouteHealthState (a connect
+     * route_health (state, walked_at, quality, last_error, quick_probe) or just a RouteHealthState (a connect
      * reply). The same wording as gvpndows.
      */
     fun whyNot(rh: JSONObject?): String {
@@ -120,7 +119,7 @@ object GnosisProtocol {
                 else "There is no route to this exit right now."
             else -> "The exit did not answer the connection attempt."
         }
-        val last = str(rh, "last_error") ?: str(qp?.optJSONObject("last"), "error") ?: str(qp, "error")
+        val last = str(rh, "last_error") ?: str(qp, "error")
         return if (last != null) "$text Last error: $last" else text
     }
 
@@ -250,7 +249,7 @@ object GnosisProtocol {
         )
     }
 
-    /** The core waits in "checking the exit", without an issue, while the exit has no free slot (IPC v10). */
+    /** The core waits in "checking the exit", without an issue, while the exit has no free slot (IPC v10, v11). */
     private fun fullExit(data: JSONObject, id: String, step: String?): String? {
         if (step != "checking_exit") return null
         return if (healthPhase(data, id) == "full") "This exit is full. Waiting for a free slot; you can also pick another exit." else null
@@ -295,7 +294,7 @@ object GnosisProtocol {
     /** Up to [max] other exits with a route, the best first, to ask whether the node still works ([DeadCore]). */
     fun otherExits(data: JSONObject, max: Int): List<String> = others(data)
         .filter { (_, rh) -> rh.optJSONObject("state")?.optString("type") !in NO_ROUTE }
-        .sortedByDescending { (_, rh) -> rh.optInt("percent_of_best", 0) }.take(max).map { it.first }
+        .sortedByDescending { (_, rh) -> score(rh) ?: 0 }.take(max).map { it.first }
 
     /** Whether another exit answered a quick check since [sinceMs] (wall clock). */
     fun otherExitAnswered(data: JSONObject, sinceMs: Long): Boolean = others(data).any { (_, rh) ->
@@ -368,6 +367,8 @@ object GnosisProtocol {
             traffic = token(d.optString("safe")), gas = token(d.optString("node")),
             trafficLevel = level("traffic"), gasLevel = level("gas"),
             trafficDeficit = opt(fs, "wxhopr_deficit"), gasDeficit = opt(fs, "xdai_deficit"),
+            // The core's data figure: all wxHOPR beyond the Activation Fee (kept_from_data) at the PIX price (IPC v11).
+            dataBytes = long(d.optJSONObject("capacity_allocations")?.optJSONObject("exit_traffic"), "total_bytes_at_pix_price"),
             inChannels = d.optJSONObject("capacity_allocations")?.optJSONObject("peer_allocations")?.let { p ->
                 p.keys().asSequence().map { token(p.getJSONObject(it).optString("stake")) }.fold(java.math.BigDecimal.ZERO, java.math.BigDecimal::add)
             },

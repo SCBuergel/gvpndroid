@@ -55,7 +55,7 @@ sync when behaviour it describes changes, but put implementation detail here.
 - **Test naming:** regression tests are named after their finding, for example
   `R2_4StartRetryTest.kt`, one file per finding.
 - **Contract tests:**
-  - `GnosisLiveDataTest` checks the parsers against client d43e49f's IPC v10 types;
+  - `GnosisLiveDataTest` checks the parsers against client 9c5464d's IPC v11 types;
   - `GnosisEngineTest` drives the engine over a fake tunnel;
   - `EngineTest` keeps the shared state machine on the UI prototype's rules.
 
@@ -145,8 +145,9 @@ top of the real core.
     address as a QR code with a GnosisScan link), then the core's real start-up stages, or the
     failure page.
   - **Exits:** the core's destinations with route health, quick-check latency, slots and load.
-    Route health is the core's `percent_of_best` (this exit's path as a share of the best
-    exit's), graded into bars as gnosis_vpn-app's `routeGrade()` does: 90, 60 and 25 percent.
+    Route health is the core's quality score (`quality.score`, 0-100 on one absolute scale from the
+    path, the round trip, the last session's speed and the exit's load), graded into bars as
+    gnosis_vpn-app's `barsFor()` does: 80, 60 and 40. A running quick check is `quick_probing_since`.
   - **The session:** connect phases, connected, reconnecting and stalls. A core `stall` is a
     suspicion it probes with pings, so it stays Connected; only the core's `reconnecting` is shown
     as Reconnecting, and the session's time runs on through it (R8-2). An unanswered gateway ping
@@ -156,8 +157,9 @@ top of the real core.
     data bought for the session (PIX chunks of 660 MB): data left, renewals, pending or failed
     payments, and an exit that went away. The core renews by itself, so there is no Auto-renew
     switch.
-  - **The wallet:** `balance` every 20 s. It shows the Safe's wxHOPR as data at the configured
-    `price_per_byte`, the node's xDAI, and the core's low and empty levels. A rise in the
+  - **The wallet:** `balance` every 20 s. It shows the core's data figure
+    (`exit_traffic.total_bytes_at_pix_price`: all wxHOPR, channels included, less the Activation Fee,
+    which buys no data), or without one the Safe's wxHOPR at the configured `price_per_byte`, the node's xDAI, and the core's low and empty levels. A rise in the
     balance is "Payment received". The funding gate's "node is funded" note fires only when the
     core itself reports leaving the funding step.
   - **Live traffic and Lockdown:** live traffic comes from WireGuard's counters (`nerd_stats`),
@@ -220,8 +222,8 @@ adb logcat -s GnosisUi    # "screen F2 Auto: Current Best Location", "notify u4 
   - It makes `Core::start` shut the node down on every return, because in the app no process
     exit does that.
   - Its `Cargo.lock` adds the bridge crate's entry, and nothing else (`build-remote.sh` builds `--locked`).
-- **The client commit (since 0.0.11):** upstream gnosis/gnosis_vpn-client main `d43e49f` (v1.4.2
-  plus a fix of 2026-12-15, IPC v10), with no fork commits. It contains the fixes we drafted for payment
+- **The client commit (since 0.0.15-dgen):** upstream gnosis/gnosis_vpn-client main `9c5464d` (v1.5.1
+  plus docs, 2026-12-18, IPC v11), with no fork commits; the gnosisvpn package is 1.5.0. It contains the fixes we drafted for payment
   stalls in their merged form:
   - **The relayer side-car (#1089):** each connect first opens a free session to the Curvy
     relayer through the same exit, and the PIX pool sends its relayer calls there (edgli
@@ -241,6 +243,19 @@ adb logcat -s GnosisUi    # "screen F2 Auto: Current Best Location", "notify u4 
     exit's probe sessions of SURBs and stalled all of the exit's egress for 1 s at a time.
 
   hopr-strategy has our note-lookup retry since 10.0.0 (hoprnet/hopr-strategy#170); the client is on 12.0.0.
+
+  What the bump from `d43e49f` (0.0.14-dgen) changed for us:
+  - **Exits are scored (#1161, #1178).** `route_health.percent_of_best` became `quality` (score, confidence and
+    the inputs), present only in the phases that can lead to a connect; the quick check's `checking` state became
+    `quick_probing_since`, with the last result kept in `quick_probe`.
+  - **The Activation Fee (#1166, #1171)** is wxHOPR that buys no data (`kept_from_data` in the balance and in the
+    funding recommendation); the core's data figure already leaves it out. The levels moved with it: `empty` is
+    5 GiB of data and less, `low` 10 GiB and less, and the core pays on until the figure is 0 (then it holds
+    deposits and the exit stops carrying traffic). So the app takes its balance from the figure, and counts as out of
+    data only `empty` with less than a chunk left (`GnosisEngine.outOfData`).
+  - **CoW Protocol trades both ways (#1149):** besides the refuel, the core sells node xDAI above 1 xDAI for Safe
+    wxHOPR, without the refuel's only-while-connected rule. The bridge turns both off (below), so a node funded
+    with xDAI alone does not start in the app.
 
   What the bump from `82f159b6` (0.0.10) changed for us:
   - **A connect needs a ready probe session (#1145).** The core opens that probe itself after `connect`
@@ -273,10 +288,10 @@ adb logcat -s GnosisUi    # "screen F2 Auto: Current Best Location", "notify u4 
   - **The WireGuard session opens beside the registration (#1125)**, and a failed registration drops
     it. So the patch holds the PIX deposit on Android until the registration is in
     (`pix_deposits_held`); upstream also waits for the side-car, which Android has none of.
-  - **The gas refuel (#867) is off in the app.** Upstream sells wxHOPR from the Safe on CoW Protocol
-    when the node's xDAI is empty, only while connected, so that CoW doesn't see the user's address
-    next to the Safe. The app is excluded from its own VPN, so CoW would see it; the bridge sets
-    `refuel.enabled = false`.
+  - **The gas refuel (#867) and the wxHOPR purchase (#1149) are off in the app.** Upstream sells wxHOPR from
+    the Safe on CoW Protocol when the node's xDAI is empty, only while connected, so that CoW doesn't see the
+    user's address next to the Safe. The app is excluded from its own VPN, so CoW would see it; the bridge sets
+    `cowswap.wxhopr2xdai.enabled` and `cowswap.xdai2wxhopr.enabled` to false.
   - **The check for other VPNs (#1134)** is a stub on Android, which runs one VPN at a time.
 - **Bumping the client:**
   1. Regenerate the patch against the new commit.

@@ -12,7 +12,7 @@ import org.gnosisvpn.stub.Tunnel as T
  */
 class R8_1BestExitInListTest {
     private fun loc(id: String, cc: String, pv: Double, ping: Int) =
-        T.Location(id, "Exit $id", "City $id", T.ExitHealth(cc, pingMs = ping, slotsTotal = 10, slotsFree = 6, pathValue = pv))
+        T.Location(id, "Exit $id", "City $id", T.ExitHealth(cc, pingMs = ping, slotsTotal = 10, slotsFree = 6, quality = pv))
     private val ger = loc("0xger", "DE", 1.0, 120)
     private val others = listOf(loc("0xfra", "FR", 0.9, 300), loc("0xlt", "LT", 0.8, 400), loc("0xuk", "GB", 0.7, 500))
     private class Hooks : EngineHooks { override fun connectVpn() {}; override fun disconnectVpn() {} }

@@ -22,13 +22,13 @@ interface Tunnel {
 
     /**
      * What the backend measured about an exit; null fields are unknown.
-     * [pathValue] is this exit's best route as a share of the best exit's route right now (0..1; the core's
-     * percent_of_best), so the best exit is always 1.
+     * [quality] is the core's quality score of this exit (0..1, from its 0-100 `quality.score`): one absolute scale
+     * from the path, the round trip, the last session's speed and the exit's load, so it compares across exits.
      */
     data class ExitHealth(
         val countryCode: String? = null, val reachable: Boolean = true, val unrecoverable: Boolean = false,
         val pingMs: Int? = null, val checkedAtMs: Long? = null, val slotsTotal: Int? = null, val slotsFree: Int? = null,
-        val load: Double? = null, val pathValue: Double? = null, val checking: Boolean = false,
+        val load: Double? = null, val quality: Double? = null, val checking: Boolean = false,
         val problem: String? = null,
         /** Why the exit can't be reached right now, in words (from its route health); null when it can. */
         val why: String? = null,
@@ -49,8 +49,13 @@ interface Tunnel {
     data class Wallet(
         val address: String, val traffic: java.math.BigDecimal, val gas: java.math.BigDecimal,
         val trafficLevel: Level, val gasLevel: Level, val trafficDeficit: java.math.BigDecimal? = null, val gasDeficit: java.math.BigDecimal? = null,
-        /** [traffic] as data at the backend's price, if it has a fixed one. */
+        /**
+         * The data the funds buy at the backend's price, if it has a fixed one: the core's own figure (all wxHOPR, the
+         * channels' included, less the Activation Fee, which buys no data; since IPC v11), else [traffic] at that price.
+         */
         val dataBytes: Long? = null,
+        /** Bytes one wxHOPR buys at the backend's price; null without a fixed price. */
+        val bytesPerToken: Double? = null,
         /** In payment channels, open or closing; null if unknown. */
         val inChannels: java.math.BigDecimal? = null,
     )

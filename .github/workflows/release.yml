@@ -31,8 +31,8 @@ concurrency:
 
 env:
   # The official Gnosis VPN package the data files (config, geoip, PIX proving files) come from.
-  GNOSISVPN_DEB: gnosisvpn_1.4.2_amd64.deb
-  GNOSISVPN_DEB_SHA256: 3a69b6e6c512ab7e86e2d772a7da9c9df7fac4c5c6a9ac546d997630a4b9c398
+  GNOSISVPN_DEB: gnosisvpn_1.5.0_amd64.deb
+  GNOSISVPN_DEB_SHA256: 0768a210405f434be124e6f09b2f598167361d2a4b3dd301fa028955bb912906
   # SHA-256 of the signing certificate (not the key): a release signed with anything else would not
   # install over the previous one, so the workflow refuses it.
   SIGNING_CERT_SHA256: c25f91fb6e79d590ff9fd17db272bc12f0144d29917154cb0b201a524567fc72

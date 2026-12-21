@@ -29,6 +29,9 @@ class GnosisProtocolTest {
         assertEquals("39.69", w.traffic.setScale(2, java.math.RoundingMode.DOWN).toPlainString())
         assertEquals("67.5", w.inChannels!!.setScale(1, java.math.RoundingMode.DOWN).toPlainString())
         assertNull(GnosisProtocol.wallet("""{"type":"balance","data":{"type":"available","safe":"1","node":"1"}}""")!!.inChannels)
+        // the core's data figure, all wxHOPR less the Activation Fee at the PIX price (IPC v11); none without capacity_allocations
+        assertEquals(15429768266L, w.dataBytes)
+        assertNull(GnosisProtocol.wallet("""{"type":"balance","data":{"type":"available","safe":"1","node":"1"}}""")!!.dataBytes)
     }
 
     /** An exit pinned in the config (lab exit) has no name: show its id, never the text "null". */

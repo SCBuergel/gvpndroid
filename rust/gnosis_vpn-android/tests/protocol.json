@@ -69,8 +69,74 @@
       },
       "last_error": null,
       "walked_at": 1794944505491,
-      "percent_of_best": 69,
-      "quick_probe": null
+      "quality": {
+       "score": 69,
+       "confidence": 36,
+       "inputs": [
+        {
+         "kind": {
+          "type": "path_value"
+         },
+         "weight": 36,
+         "value": 0.31,
+         "points": 69,
+         "measured_points": 69,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "status_rtt_ms"
+         },
+         "weight": 24,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "last_session_mib_per_sec"
+         },
+         "weight": 40,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "free_slots_share"
+         },
+         "weight": 0,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "load_per_core"
+         },
+         "weight": 0,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "exit_channels"
+         },
+         "weight": 0,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        }
+       ]
+      },
+      "quick_probe": null,
+      "quick_probing_since": null
      }
     },
     {
@@ -106,8 +172,74 @@
       },
       "last_error": null,
       "walked_at": 1794944505494,
-      "percent_of_best": 100,
-      "quick_probe": null
+      "quality": {
+       "score": 92,
+       "confidence": 60,
+       "inputs": [
+        {
+         "kind": {
+          "type": "path_value"
+         },
+         "weight": 36,
+         "value": 0.5,
+         "points": 92,
+         "measured_points": 92,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "status_rtt_ms"
+         },
+         "weight": 24,
+         "value": 180.0,
+         "points": 92,
+         "measured_points": 92,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "last_session_mib_per_sec"
+         },
+         "weight": 40,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "free_slots_share"
+         },
+         "weight": 0,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "load_per_core"
+         },
+         "weight": 0,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "exit_channels"
+         },
+         "weight": 0,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        }
+       ]
+      },
+      "quick_probe": null,
+      "quick_probing_since": null
      }
     }
    ],
@@ -149,7 +281,8 @@
      "xdai_fee_per_tx": "50000000000000",
      "topup_headroom": "0",
      "pix_top_up": "0",
-     "pix_min_available": "0"
+     "pix_min_available": "0",
+     "kept_from_data": "0"
     }
    },
    "destinations": [],
@@ -283,8 +416,74 @@
       },
       "last_error": null,
       "walked_at": 1794944505491,
-      "percent_of_best": 69,
-      "quick_probe": null
+      "quality": {
+       "score": 69,
+       "confidence": 36,
+       "inputs": [
+        {
+         "kind": {
+          "type": "path_value"
+         },
+         "weight": 36,
+         "value": 0.31,
+         "points": 69,
+         "measured_points": 69,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "status_rtt_ms"
+         },
+         "weight": 24,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "last_session_mib_per_sec"
+         },
+         "weight": 40,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "free_slots_share"
+         },
+         "weight": 0,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "load_per_core"
+         },
+         "weight": 0,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "exit_channels"
+         },
+         "weight": 0,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        }
+       ]
+      },
+      "quick_probe": null,
+      "quick_probing_since": null
      }
     },
     {
@@ -320,8 +519,74 @@
       },
       "last_error": null,
       "walked_at": 1794944505494,
-      "percent_of_best": 100,
-      "quick_probe": null
+      "quality": {
+       "score": 92,
+       "confidence": 60,
+       "inputs": [
+        {
+         "kind": {
+          "type": "path_value"
+         },
+         "weight": 36,
+         "value": 0.5,
+         "points": 92,
+         "measured_points": 92,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "status_rtt_ms"
+         },
+         "weight": 24,
+         "value": 180.0,
+         "points": 92,
+         "measured_points": 92,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "last_session_mib_per_sec"
+         },
+         "weight": 40,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "free_slots_share"
+         },
+         "weight": 0,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "load_per_core"
+         },
+         "weight": 0,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        },
+        {
+         "kind": {
+          "type": "exit_channels"
+         },
+         "weight": 0,
+         "value": null,
+         "points": 50,
+         "measured_points": null,
+         "measured_at": null
+        }
+       ]
+      },
+      "quick_probe": null,
+      "quick_probing_since": null
      }
     }
    ],
@@ -548,6 +813,7 @@
      "byte_capacity": 7095957362,
      "bytes_from_exits": 3518657155,
      "total_bytes_at_pix_price": 15429768266,
+     "kept_from_data": "10000000000000000000",
      "price_per_byte": "9000000000"
     }
    },
@@ -561,7 +827,8 @@
     "xdai_fee_per_tx": "500000000000000",
     "topup_headroom": "0",
     "pix_top_up": "35350000000000000000",
-    "pix_min_available": "6000000000000000000"
+    "pix_min_available": "6000000000000000000",
+    "kept_from_data": "10000000000000000000"
    },
    "funding_status": {
     "traffic": {

@@ -167,25 +167,25 @@ class GnosisEngine(private val tunnel: () -> Tunnel, private val prefs: SharedPr
         return Exit(
             l.id, city = l.name, country = country, place = l.place,
             ping = h.pingMs ?: 0, rel = 0, spots = free, slots = total,
-            pv = h.pathValue ?: -1.0, fr = 0, measured = measured, busy = busy,
+            pv = h.quality ?: -1.0, fr = 0, measured = measured, busy = busy,
             full = measured && total > 0 && free <= 0, offline = h.unrecoverable, routable = h.reachable,
             countryCode = cc ?: "",
         ).also { it.checkedAt = h.checkedAtMs; it.load = h.load; it.checking = h.checking }
     }
 
     /**
-     * As routeGrade() in gnosis_vpn-app since the core reports percent_of_best: bars from this exit's
-     * share of the best exit's path alone (90, 60 and 25 percent), "not measured yet" without one.
+     * As barsFor() in gnosis_vpn-app since the core scores exits (IPC v11): bars from the core's quality score
+     * alone (80, 60 and 40 of 100), "not measured yet" without one.
      */
     override fun grade(e: Exit?): Grade {
         if (e == null || unavailable(e)) return Grade("hidden", 0, "Unavailable")
         if (e.pv < 0) return Grade("unmeasured", 0, "Not measured yet", null, -0.5)
         val pct = (e.pv * 100).roundToInt()
-        val n = when { pct >= 90 -> 4; pct >= 60 -> 3; pct >= 25 -> 2; else -> 1 }
+        val n = when { pct >= 80 -> 4; pct >= 60 -> 3; pct >= 40 -> 2; else -> 1 }
         return Grade("ok", n, listOf("", "Poor", "Fair", "Good", "Excellent")[n], if (n >= 3) Tone.OK else if (n == 2) Tone.WARN else Tone.BAD, e.pv)
     }
 
-    /** While no exit has a good route yet (the core keeps probing), "best" is the one with the best path. */
+    /** While no exit has a good route yet (the core keeps probing), "best" is the one with the best score. */
     override fun best(except: String?): Exit? =
         super.best(except) ?: exits.filter { usable(it) && it.routable && it.id != except }.maxByOrNull { it.pv }
             ?: exits.firstOrNull { usable(it) && it.id != except }
@@ -196,17 +196,19 @@ class GnosisEngine(private val tunnel: () -> Tunnel, private val prefs: SharedPr
         val before = wallet; wallet = w
         val est = w.dataBytes?.let { it / 1e6 }
         dataKnown = est != null
-        val b = when (w.trafficLevel) {
+        // The core's data figure is exact (IPC v11). Since 1.5.0 its levels say little about it: "empty" is 5 GiB and
+        // less, "low" 10 GiB and less, and the core pays until the figure is 0. Without the figure, the levels set it.
+        val b = est ?: when (w.trafficLevel) {
             Tunnel.Level.EMPTY -> 0.0
-            Tunnel.Level.LOW -> minOf(est ?: chunk, chunk)
-            Tunnel.Level.GOOD -> max(est ?: (chunk * 4), chunk * 1.01)
+            Tunnel.Level.LOW -> chunk
+            Tunnel.Level.GOOD -> chunk * 4
         }
         if (before != null && w.traffic > before.traffic + TopUps.LEAST) {
             balEp++
             if (conn == Conn.PAUSED && pause == Pause.BALANCE) pause = Pause.RENEWFAIL
         }
         topUps.reading((t * 1000).toLong(), w.traffic, w.inChannels)?.let { paid ->
-            val perToken = w.dataBytes?.takeIf { w.traffic.signum() > 0 }?.let { it / w.traffic.toDouble() }
+            val perToken = w.bytesPerToken ?: w.dataBytes?.takeIf { w.traffic.signum() > 0 }?.let { it / w.traffic.toDouble() }
             val what = if (perToken != null) "${mb(paid.toDouble() * perToken / 1e6)} added" else "${tokens(paid)} wxHOPR added"
             pay = null
             fire("n8:${t.toInt()}", Note("n8", "Payment received", "$what. Your balance is ${mbOrTokens(b, w)}.${if (ldOffPay) " Lockdown is still off." else ""}",
@@ -215,10 +217,17 @@ class GnosisEngine(private val tunnel: () -> Tunnel, private val prefs: SharedPr
         }
         if (before?.trafficLevel != w.trafficLevel) balEp++
         balance = b
-        if (w.trafficLevel == Tunnel.Level.LOW) fire("u4:$balEp", Note("u4", "Balance running low", "${balanceText()} left. ${usePhrase()}", listOf("Add data" to "addData", "Close" to "nclose")))
-        if (w.trafficLevel == Tunnel.Level.EMPTY) fire("u5:$balEp", Note("u5", "Balance empty", "No funds left to buy more data. Add funds to keep browsing.", listOf("Add data" to "addData", "Close" to "nclose")))
+        val empty = outOfData()
+        if (w.trafficLevel != Tunnel.Level.GOOD && !empty) fire("u4:$balEp", Note("u4", "Balance running low", "${balanceText()} left. ${usePhrase()}", listOf("Add data" to "addData", "Close" to "nclose")))
+        if (empty) fire("u5:$balEp", Note("u5", "Balance empty", "No funds left to buy more data. Add funds to keep browsing.", listOf("Add data" to "addData", "Close" to "nclose")))
         if (w.gasLevel == Tunnel.Level.EMPTY) fire("gas:$balEp", Note("u5", "Network fees empty", "Your node has no xDAI left for network fees. Send a little xDAI to your VPN address.", listOf("Add data" to "addData", "Close" to "nclose")))
     }
+
+    /**
+     * Nothing left to buy another chunk with. The core's "empty" alone does not say it since 1.5.0 (it is 5 GiB and
+     * less, and the core pays on until its data figure is 0), so it takes the balance below a chunk too.
+     */
+    private fun outOfData() = wallet?.trafficLevel == Tunnel.Level.EMPTY && balance < chunk
 
     private fun mbOrTokens(b: Double, w: Tunnel.Wallet) = if (w.dataBytes != null) mb(b) else "${tokens(w.traffic)} wxHOPR"
 
@@ -283,7 +292,7 @@ class GnosisEngine(private val tunnel: () -> Tunnel, private val prefs: SharedPr
                     // Connecting until the core lets user traffic through, also while the tun already exists
                     // (the core holds traffic in it until the exit has seen the payment).
                     s.step != null && s.step < s.steps - 1 && !s.stalled -> Conn.CONNECTING
-                    s.awaitingPayment && (wallet?.trafficLevel == Tunnel.Level.EMPTY) -> Conn.PAUSED
+                    s.awaitingPayment && outOfData() -> Conn.PAUSED
                     // The exit holds traffic until it sees the payment on chain (about 2-3 min on a
                     // connection's first payment, when the block becomes final): the tunnel is up, so
                     // this is connected-and-waiting, even after a failed payment (the core retries it).
@@ -298,7 +307,7 @@ class GnosisEngine(private val tunnel: () -> Tunnel, private val prefs: SharedPr
                 val newPause = when {
                     newConn != Conn.PAUSED -> null
                     s.reconnecting && !reachable -> Pause.OFFLINE
-                    wallet?.trafficLevel == Tunnel.Level.EMPTY -> Pause.BALANCE
+                    outOfData() -> Pause.BALANCE
                     else -> Pause.RENEWFAIL
                 }
                 if (newConn == Conn.CONNECTING && conn != Conn.CONNECTING) { cStart = now(); cDur = 60_000 }
@@ -318,7 +327,7 @@ class GnosisEngine(private val tunnel: () -> Tunnel, private val prefs: SharedPr
                 conn = newConn; pause = newPause
                 // the internet pauses soon: little data left and nothing to renew with
                 val a = left()
-                if (conn == Conn.CONNECTED && a in 0.01..(chunk * 0.04) && wallet?.trafficLevel == Tunnel.Level.EMPTY)
+                if (conn == Conn.CONNECTED && a in 0.01..(chunk * 0.04) && outOfData())
                     fire("u6:$allocN", Note("u6", "Internet pauses soon", "About ${a.roundToInt()} MB of data left at ${e.city}.", listOf("Add data" to "addData", "Close" to "nclose")))
                 val payFail = s.payment == Tunnel.Payment.FAILED
                 if (payFail && !lastPayFail && conn == Conn.CONNECTED && !s.awaitingPayment) setFlash(Tone.WARN, "Payment for more data failed.",

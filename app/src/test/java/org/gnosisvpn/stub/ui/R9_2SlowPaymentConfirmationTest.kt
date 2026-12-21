@@ -14,7 +14,7 @@ import org.gnosisvpn.stub.Tunnel as T
  * [PAY_WAIT_SHOWN_S] the app says so and points at another exit.
  */
 class R9_2SlowPaymentConfirmationTest {
-    private val lt = T.Location("0xlt", "GVPN-LT-1", "LT", T.ExitHealth("LT", pingMs = 120, slotsTotal = 10, slotsFree = 6, pathValue = 1.0))
+    private val lt = T.Location("0xlt", "GVPN-LT-1", "LT", T.ExitHealth("LT", pingMs = 120, slotsTotal = 10, slotsFree = 6, quality = 1.0))
     private val waiting = T.Session(lt.id, 1, step = 3, steps = 6, stepName = GnosisProtocol.PAYMENT_SENT, payment = T.Payment.FUNDED, reconnecting = true)
     private class Hooks : EngineHooks { override fun connectVpn() {}; override fun disconnectVpn() {} }
     private fun GnosisEngine.tick(n: Int = 1) = repeat(n) { t += 1; step(1.0) }
