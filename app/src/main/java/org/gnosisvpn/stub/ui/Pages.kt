@@ -202,14 +202,14 @@ private fun HoldPill(eng: Engine, id: String) {
 }
 
 private val STAT_TIPS = mapOf("Latency" to "Round trip through the relay to the exit and back.", "Checked" to "When this exit was last measured.",
-    "Path" to "This exit's best path through the mixnet, as a share of the best exit's path right now.",
+    "Score" to "How well a connection through this exit should go, 0 to 100: the VPN's own score from its route, latency, the last session's speed and its load.",
     "Load" to "How busy the exit is: used slots out of all slots.", "Cost" to "Data set aside from your balance when you connect here.")
 
 @Composable
 private fun RowStats(eng: Engine, e: Exit) {
     val p = LocalPal.current
     val a = eng.left(e.id); val m = e.measured; val load = eng.serverLoad(e)
-    val items = listOf("Latency" to (if (m) "${e.ping.grouped()} ms" else "—"), "Checked" to ago(e.checkedAt), "Path" to (if (e.pv > 0) "${(e.pv * 100).roundToInt()}%" else "—"),
+    val items = listOf("Latency" to (if (m) "${e.ping.grouped()} ms" else "—"), "Checked" to ago(e.checkedAt), "Score" to (if (e.pv > 0) "${(e.pv * 100).roundToInt()}" else "—"),
         "Load" to (if (load != null) "$load%" else "—"), "Cost" to (if (a > 0) "${a.roundToInt()} MB left" else eng.chunkTxt()))
     Column(Modifier.padding(start = 66.dp, end = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items.chunked(3).forEach { row ->

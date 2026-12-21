@@ -367,8 +367,10 @@ object GnosisProtocol {
             traffic = token(d.optString("safe")), gas = token(d.optString("node")),
             trafficLevel = level("traffic"), gasLevel = level("gas"),
             trafficDeficit = opt(fs, "wxhopr_deficit"), gasDeficit = opt(fs, "xdai_deficit"),
-            // The core's data figure: all wxHOPR beyond the Activation Fee (kept_from_data) at the PIX price (IPC v11).
-            dataBytes = long(d.optJSONObject("capacity_allocations")?.optJSONObject("exit_traffic"), "total_bytes_at_pix_price"),
+            // The core's data figure: all wxHOPR beyond the Activation Fee (kept_from_data) at the PIX price (IPC v11);
+            // without a price (zero) the core reports 0, which is no figure.
+            dataBytes = d.optJSONObject("capacity_allocations")?.optJSONObject("exit_traffic")
+                ?.takeIf { token(it.optString("price_per_byte")).signum() > 0 }?.let { long(it, "total_bytes_at_pix_price") },
             inChannels = d.optJSONObject("capacity_allocations")?.optJSONObject("peer_allocations")?.let { p ->
                 p.keys().asSequence().map { token(p.getJSONObject(it).optString("stake")) }.fold(java.math.BigDecimal.ZERO, java.math.BigDecimal::add)
             },

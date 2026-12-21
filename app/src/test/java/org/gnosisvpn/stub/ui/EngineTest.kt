@@ -257,6 +257,19 @@ class GnosisEngineTest {
         assertEquals(Conn.IDLE, e.conn)
     }
 
+    /** A payment is valued at the price: the data figure counts the channels and leaves out the Activation Fee (IPC v11). */
+    @Test fun aPaymentIsValuedAtThePrice() {
+        val (tn, e, h) = setup()
+        fun w(wx: String, data: Long) = wallet(wx).copy(dataBytes = data, bytesPerToken = 1 / 0.000000009)
+        tn.phase = "running"; tn.locations = listOf(ger()); tn.wallet = w("50", 2_000_000_000L)
+        e.tick()
+        tn.wallet = w("77", 9_000_000_000L); e.tick()   // 27 wxHOPR more: 3 GB at the price (the figure's own ratio would say 3.2 GB)
+        var secs = 0; while (h.notes.none { it.rule == "n8" } && secs < 60) { e.tick(); secs++ }
+        val paid = h.notes.last { it.rule == "n8" }
+        assertTrue(paid.body, paid.body.startsWith("3 GB added"))
+        assertTrue(paid.body, paid.body.contains("Your balance is 9 GB"))
+    }
+
     /** Since 1.5.0 the core's "empty" is 5 GiB and less, and it pays on until its data figure is 0. */
     @Test fun emptyWithDataLeftStillConnects() {
         val (tn, e, h) = setup()

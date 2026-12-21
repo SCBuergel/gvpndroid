@@ -31,6 +31,8 @@ class GnosisProtocolTest {
         assertNull(GnosisProtocol.wallet("""{"type":"balance","data":{"type":"available","safe":"1","node":"1"}}""")!!.inChannels)
         // the core's data figure, all wxHOPR less the Activation Fee at the PIX price (IPC v11); none without capacity_allocations
         assertEquals(15429768266L, w.dataBytes)
+        val noPrice = fixture.getJSONObject("balance_available").also { it.getJSONObject("data").getJSONObject("capacity_allocations").getJSONObject("exit_traffic").put("price_per_byte", "0").put("total_bytes_at_pix_price", 0) }
+        assertNull("no PIX price, no figure", GnosisProtocol.wallet(noPrice.toString())!!.dataBytes)
         assertNull(GnosisProtocol.wallet("""{"type":"balance","data":{"type":"available","safe":"1","node":"1"}}""")!!.dataBytes)
     }
 
